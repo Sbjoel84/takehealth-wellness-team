@@ -95,6 +95,12 @@ model ClientRegistration {
   password         String?
   // Back-link to the Patient created when this registration is approved.
   patientId        String?   @unique
+  // Proof-of-payment receipt uploaded by the client after registering.
+  // Stored in the database because Render's disk is wiped on every deploy.
+  receiptData       Bytes?
+  receiptMimeType   String?
+  receiptFileName   String?
+  receiptUploadedAt DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 

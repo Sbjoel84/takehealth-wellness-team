@@ -7,7 +7,7 @@
 
 services:
   - type: web
-    name: take-health-web-api
+    name: takehealth-wellness-team-backend
     runtime: node
     plan: free
     # The backend lives in a subfolder; everything below runs from there.
@@ -27,7 +27,7 @@ services:
         value: "10000"
       # The public URL of this service, used by better-auth.
       - key: BETTER_AUTH_URL
-        value: https://take-health-web-api.onrender.com
+        value: https://takehealth-wellness-team-backend.onrender.com
       # The exact origin of the deployed frontend, no trailing slash, for CORS.
       # e.g. https://take-health-wellness.vercel.app
       - key: FRONTEND_URL

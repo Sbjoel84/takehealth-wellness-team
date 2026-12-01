@@ -2,7 +2,7 @@ import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'ax
 
 const BASE_URL =
   import.meta.env.VITE_API_URL ||
-  (import.meta.env.DEV ? '' : 'https://take-health-web-api.onrender.com');
+  (import.meta.env.DEV ? '' : 'https://takehealth-wellness-team-backend.onrender.com');
 
 export const apiClient: AxiosInstance = axios.create({
   baseURL: BASE_URL,

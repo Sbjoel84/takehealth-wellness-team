@@ -4,9 +4,9 @@
 
 // In development the Vite proxy forwards /api and /auth to the backend,
 // avoiding CORS. In production set VITE_API_URL to the real backend URL.
-const BASE_URL =
+export const BASE_URL =
   (import.meta.env.VITE_API_URL as string | undefined) ||
-  (import.meta.env.DEV ? "" : "https://take-health-web-api.onrender.com");
+  (import.meta.env.DEV ? "" : "https://takehealth-wellness-team-backend.onrender.com");
 
 const REQUEST_TIMEOUT_MS = 90_000; // 90 s — enough for a Render cold start
 const MAX_RETRIES = 2;
@@ -120,11 +120,22 @@ export const apiRequest = async <T = unknown>(
     // Handle 401 — only redirect when there was an active session to expire.
     // If there was never a session (e.g. dev mode, no credentials) just throw so
     // pages can show an empty state instead of bouncing the user to login.
+    // Sign-in/sign-up 401s mean wrong credentials, not an expired session, so
+    // surface the server's own message (e.g. "Invalid email or password").
     if (res.status === 401) {
+      const body = await res.json().catch(() => null);
+      const serverMessage = (body as { message?: string } | null)?.message;
+      const isCredentialCheck = endpoint.startsWith("/api/auth/sign-in") || endpoint.startsWith("/api/auth/sign-up");
+      if (isCredentialCheck) {
+        throw new ApiError(serverMessage || "Invalid email or password.", 401, body);
+      }
       const hadSession = !!(localStorage.getItem("token") || localStorage.getItem("user"));
       clearSession();
-      if (hadSession) window.location.href = "/login";
-      throw new ApiError("Session expired. Please log in again.", 401);
+      if (hadSession) {
+        window.location.href = "/login";
+        throw new ApiError("Session expired. Please log in again.", 401, body);
+      }
+      throw new ApiError(serverMessage || "Please log in to continue.", 401, body);
     }
 
     // Parse body (guard against empty responses e.g. 204 No Content)

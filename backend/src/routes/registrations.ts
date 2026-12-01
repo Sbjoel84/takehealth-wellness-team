@@ -6,6 +6,19 @@ import { logActivity } from "../lib/activity.js";
 
 const router = Router();
 
+const RECEIPT_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+const RECEIPT_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+
+// Every column except the stored password and the (large) receipt bytes.
+const registrationListSelect = {
+  id: true, fullName: true, email: true, phone: true, dateOfBirth: true,
+  gender: true, maritalStatus: true, address: true, emergencyContact: true,
+  emergencyPhone: true, serviceType: true, planId: true, allergies: true,
+  medicalHistory: true, status: true, adminNotes: true, reviewedAt: true,
+  reviewedBy: true, patientId: true, receiptMimeType: true, receiptFileName: true,
+  receiptUploadedAt: true, createdAt: true, updatedAt: true,
+} as const;
+
 // Public — anyone can submit a registration intake
 router.post("/", async (req: Request, res: Response): Promise<void> => {
   try {
@@ -101,6 +114,93 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
   }
 });
 
+// Public — the client uploads a proof-of-payment receipt for their own pending
+// registration. The registration id (an unguessable cuid) is only returned to
+// the person who submitted the form.
+router.post("/:id/receipt", async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { fileName, mimeType, data } = req.body ?? {};
+
+    if (typeof data !== "string" || !data || typeof mimeType !== "string") {
+      res.status(400).json({ success: false, message: "Please choose a receipt file to upload" });
+      return;
+    }
+    if (!RECEIPT_MIME_TYPES.includes(mimeType)) {
+      res.status(400).json({ success: false, message: "Receipt must be a JPG, PNG, WEBP image or a PDF" });
+      return;
+    }
+
+    const bytes = Buffer.from(data, "base64");
+    if (bytes.length === 0) {
+      res.status(400).json({ success: false, message: "The receipt file is empty" });
+      return;
+    }
+    if (bytes.length > RECEIPT_MAX_BYTES) {
+      res.status(413).json({ success: false, message: "Receipt must be 5 MB or smaller" });
+      return;
+    }
+
+    const reg = await prisma.clientRegistration.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, status: true, email: true },
+    });
+    if (!reg) {
+      res.status(404).json({ success: false, message: "Registration not found" });
+      return;
+    }
+    if (reg.status !== "PENDING") {
+      res.status(409).json({ success: false, message: "This registration has already been reviewed. Please contact us directly." });
+      return;
+    }
+
+    const safeName = typeof fileName === "string" && fileName.trim()
+      ? fileName.trim().replace(/[^\w.\- ]/g, "_").slice(0, 120)
+      : "receipt";
+
+    await prisma.clientRegistration.update({
+      where: { id: reg.id },
+      data: {
+        receiptData: bytes,
+        receiptMimeType: mimeType,
+        receiptFileName: safeName,
+        receiptUploadedAt: new Date(),
+      },
+    });
+
+    await logActivity({
+      type: "RECEIPT_UPLOADED",
+      message: "Payment receipt uploaded.",
+      metadata: { registrationId: reg.id, email: reg.email },
+    });
+
+    res.json({ success: true, message: "Receipt uploaded. We'll confirm your payment within 24 hours." });
+  } catch (err) {
+    console.error("Receipt upload error:", err);
+    res.status(500).json({ success: false, message: "Server error. Please try again." });
+  }
+});
+
+// Admin — view/download a registration's payment receipt
+router.get("/:id/receipt", requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const reg = await prisma.clientRegistration.findUnique({
+      where: { id: req.params.id },
+      select: { receiptData: true, receiptMimeType: true, receiptFileName: true },
+    });
+    if (!reg?.receiptData) {
+      res.status(404).json({ message: "No receipt uploaded for this registration" });
+      return;
+    }
+    res.setHeader("Content-Type", reg.receiptMimeType || "application/octet-stream");
+    res.setHeader("Content-Disposition", `inline; filename="${reg.receiptFileName || "receipt"}"`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.send(Buffer.from(reg.receiptData));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
 // Admin — list all registrations
 router.get("/", requireAdmin, async (req: Request, res: Response): Promise<void> => {
   try {
@@ -122,6 +222,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response): Promise<void>
     const [registrations, total] = await Promise.all([
       prisma.clientRegistration.findMany({
         where,
+        select: registrationListSelect,
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * limit,
         take: limit,
