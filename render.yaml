@@ -12,7 +12,9 @@ services:
     plan: free
     # The backend lives in a subfolder; everything below runs from there.
     rootDir: backend
-    buildCommand: npm install && npm run db:generate && npm run build
+    # NODE_ENV=production (below) makes npm skip devDependencies, but the build
+    # needs prisma and typescript, so install them explicitly.
+    buildCommand: npm install --include=dev && npm run db:generate && npm run build
     # No prisma/migrations folder exists yet, so sync the schema directly with
     # `db:push` instead of `migrate deploy`. It is a no-op when already in sync.
     startCommand: npm run db:push && npm start
