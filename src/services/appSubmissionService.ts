@@ -52,6 +52,7 @@ export interface AppReading {
 }
 
 export interface AppVisitRequest {
+  facilityId: string;
   facilityName: string;
   reason: string;
   preferredDate: string;

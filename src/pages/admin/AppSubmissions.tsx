@@ -98,7 +98,13 @@ function Details({ submission: s }: { submission: AppSubmission }) {
           rows={[
             ["Reason", s.data.reason],
             ["Preferred time", `${s.data.preferredDate} at ${s.data.preferredTime}`],
-            ["Facility chosen in the app (sample listing)", s.data.facilityName],
+            [
+              // The app marks requests for TakeHealth's own services with this prefix.
+              s.data.facilityId.startsWith("service-")
+                ? "TakeHealth service"
+                : "Facility chosen in the app (sample listing)",
+              s.data.facilityName,
+            ],
             ["Note", s.data.note],
           ]}
         />
