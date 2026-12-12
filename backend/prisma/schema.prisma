@@ -23,6 +23,8 @@ model User {
   accounts Account[]
   patient  Patient?
 
+  appSubmissions AppSubmission[]
+
   @@map("user")
 }
 
@@ -88,6 +90,9 @@ model ClientRegistration {
   allergies        String?
   medicalHistory   String?
   status           String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  source           String    @default("WEBSITE") // WEBSITE | MOBILE_APP
+  // When the person agreed to TakeHealth storing and reviewing their health data.
+  consentedAt      DateTime?
   adminNotes       String?
   reviewedAt       DateTime?
   reviewedBy       String?
@@ -169,6 +174,34 @@ model Appointment {
   updatedAt    DateTime              @updatedAt
 
   @@map("appointment")
+}
+
+// ─── Data collected by the mobile app ────────────────────────────────────────
+// One row per thing a client records in the app. Everything lands here as NEW for
+// an admin to review. `ref` is the id the phone gave it, so a resend never duplicates.
+
+model AppSubmission {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind          String    // PROFILE | ASSESSMENT | READING | APPOINTMENT_REQUEST | SUMMARY_SHARE | DELETION_REQUEST
+  ref           String
+  data          Json
+  status        String    @default("NEW") // NEW | REVIEWED | CONFIRMED | DECLINED
+  urgent        Boolean   @default(false)
+  adminNotes    String?   // internal, never sent to the app
+  clientMessage String?   // shown to the client in the app
+  // Appointment created when an admin confirms an APPOINTMENT_REQUEST.
+  appointmentId String?   @unique
+  reviewedAt    DateTime?
+  reviewedBy    String?
+  capturedAt    DateTime  // when it was recorded on the phone
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([userId, kind, ref])
+  @@index([status, createdAt])
+  @@map("app_submission")
 }
 
 // ─── Client activity feed ────────────────────────────────────────────────────

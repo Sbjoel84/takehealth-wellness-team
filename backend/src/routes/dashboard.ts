@@ -1,9 +1,10 @@
 import { Router, Request, Response } from "express";
 import { prisma } from "../db.js";
-import { requireAuth } from "../middleware/requireAuth.js";
+import { requireAdmin } from "../middleware/requireAuth.js";
 
 const router = Router();
-router.use(requireAuth);
+// Other people's records. Clients read their own through /api/me and /api/app.
+router.use(requireAdmin);
 
 router.get("/overview", async (_req: Request, res: Response): Promise<void> => {
   try {
@@ -29,6 +30,7 @@ router.get("/overview", async (_req: Request, res: Response): Promise<void> => {
       pendingAppointments,
       noShowAppointments,
       pendingRegistrations,
+      newAppSubmissions,
     ] = await Promise.all([
       prisma.user.count(),
       prisma.patient.count(),
@@ -47,6 +49,7 @@ router.get("/overview", async (_req: Request, res: Response): Promise<void> => {
       prisma.appointment.count({ where: { status: "PENDING" } }),
       prisma.appointment.count({ where: { status: "NO_SHOW" } }),
       prisma.clientRegistration.count({ where: { status: "PENDING" } }),
+      prisma.appSubmission.count({ where: { status: "NEW" } }),
     ]);
 
     const completionRate = totalAppointments > 0 ? Math.round((completedAppointments / totalAppointments) * 100) : 0;
@@ -59,6 +62,7 @@ router.get("/overview", async (_req: Request, res: Response): Promise<void> => {
     res.json({
       generatedAt: now.toISOString(),
       pendingRegistrations,
+      newAppSubmissions,
       overview: {
         window: { from: thirtyDaysAgo.toISOString(), to: now.toISOString() },
         users: { total: totalUsers, active: totalUsers, new: newPatients, newDelta: delta(newPatients, prevPeriodPatients) },

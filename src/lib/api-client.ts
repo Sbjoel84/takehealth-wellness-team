@@ -95,6 +95,8 @@ export interface Provider {
 
 export interface DashboardOverview {
   generatedAt: string;
+  pendingRegistrations?: number;
+  newAppSubmissions?: number;
   overview: {
     window: { from: string; to: string };
     users: { total: number; active: number; new: number; newDelta: number };

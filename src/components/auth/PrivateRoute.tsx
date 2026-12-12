@@ -8,7 +8,7 @@ const DEV_BYPASS = import.meta.env.DEV;
 
 const PrivateRoute = () => {
   const location = useLocation();
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isAdmin, isLoading } = useAuth();
 
   if (DEV_BYPASS) return <Outlet />;
 
@@ -23,6 +23,9 @@ const PrivateRoute = () => {
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
+
+  // Clients have accounts too; the admin area is for staff only.
+  if (!isAdmin) return <Navigate to="/portal" replace />;
 
   return <Outlet />;
 };

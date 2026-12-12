@@ -1,10 +1,11 @@
 import { Router, Request, Response } from "express";
 import { prisma } from "../db.js";
-import { requireAuth, requireAdmin } from "../middleware/requireAuth.js";
+import { requireAdmin } from "../middleware/requireAuth.js";
 import { logActivity } from "../lib/activity.js";
 
 const router = Router();
-router.use(requireAuth);
+// Other people's records. Clients read their own through /api/me and /api/app.
+router.use(requireAdmin);
 
 router.get("/", async (req: Request, res: Response): Promise<void> => {
   try {

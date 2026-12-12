@@ -25,11 +25,13 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const existing = await prisma.clientRegistration.findFirst({
-      where: { email: email.toLowerCase().trim() },
-    });
+    const normalizedEmail = email.toLowerCase().trim();
+    const [existing, existingUser] = await Promise.all([
+      prisma.clientRegistration.findFirst({ where: { email: normalizedEmail } }),
+      prisma.user.findUnique({ where: { email: normalizedEmail } }),
+    ]);
 
-    if (existing) {
+    if (existing || existingUser) {
       res.status(409).json({ success: false, message: "A registration with this email already exists" });
       return;
     }
@@ -101,7 +103,9 @@ router.get("/", requireAdmin, async (req: Request, res: Response): Promise<void>
       prisma.clientRegistration.count({ where }),
     ]);
 
-    res.json({ data: registrations, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+    // Passwords waiting for approval must never leave the server.
+    const data = registrations.map(({ password: _password, ...registration }) => registration);
+    res.json({ data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Server error" });
@@ -117,8 +121,11 @@ router.post("/:id/approve", requireAdmin, async (req: Request, res: Response): P
     if (!reg) { res.status(404).json({ message: "Registration not found" }); return; }
     if (reg.status !== "PENDING") { res.status(409).json({ message: "Registration already processed" }); return; }
 
+    let user = await prisma.user.findUnique({ where: { email: reg.email } });
+
+    // People who signed up in the mobile app already have a login with their own password.
     const password: string | undefined = reg.password || req.body.password || undefined;
-    if (!password || password.length < 8) {
+    if (!user && (!password || password.length < 8)) {
       res.status(400).json({
         message: "No password on file for this registration. Provide a temporary `password` (min 8 chars) to create the account.",
       });
@@ -126,10 +133,9 @@ router.post("/:id/approve", requireAdmin, async (req: Request, res: Response): P
     }
 
     // ── 1. Ensure a login account exists ────────────────────────────────────
-    let user = await prisma.user.findUnique({ where: { email: reg.email } });
     if (!user) {
       try {
-        await auth.api.signUpEmail({ body: { name: reg.fullName, email: reg.email, password } });
+        await auth.api.signUpEmail({ body: { name: reg.fullName, email: reg.email, password: password! } });
       } catch (signUpErr) {
         // Treat "already exists" as recoverable; anything else is fatal.
         user = await prisma.user.findUnique({ where: { email: reg.email } });
@@ -216,7 +222,8 @@ router.post("/:id/reject", requireAdmin, async (req: Request, res: Response): Pr
       data: { status: "REJECTED", reviewedAt: new Date(), reviewedBy: req.user?.id, adminNotes: req.body.notes || null },
     });
 
-    res.json({ success: true, data: updated });
+    const { password: _password, ...data } = updated;
+    res.json({ success: true, data });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Server error" });

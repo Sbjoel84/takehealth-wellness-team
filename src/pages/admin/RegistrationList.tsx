@@ -29,6 +29,7 @@ interface Registration {
   allergies: string | null;
   medicalHistory: string | null;
   reviewedAt: string | null;
+  source?: "WEBSITE" | "MOBILE_APP";
   createdAt: string;
 }
 
@@ -103,7 +104,9 @@ const RegistrationList = () => {
         title: decision === "APPROVE" ? "Registration approved" : "Registration rejected",
         description:
           decision === "APPROVE"
-            ? "A client login account has been created. They can now sign in."
+            ? selected.source === "MOBILE_APP"
+              ? "Their client record is ready. You can now confirm visits they ask for in the app."
+              : "A client login account has been created. They can now sign in."
             : undefined,
       });
       setIsDialogOpen(false);
@@ -207,6 +210,7 @@ const RegistrationList = () => {
                       <p className="font-medium">{reg.fullName}</p>
                       <p className="text-sm text-muted-foreground">{reg.email}</p>
                     </div>
+                    {reg.source === "MOBILE_APP" && <Badge variant="secondary">Mobile app</Badge>}
                     {reg.serviceType && <Badge variant="outline">{reg.serviceType}</Badge>}
                     <Badge className={statusColors[reg.status] || "bg-gray-500"}>{reg.status}</Badge>
                   </div>
@@ -279,7 +283,7 @@ const RegistrationList = () => {
                   <Select value={decision} onValueChange={(v) => setDecision(v as "APPROVE" | "REJECT")}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="APPROVE">Approve — create login account &amp; profile</SelectItem>
+                      <SelectItem value="APPROVE">Approve — create {selected.source === "MOBILE_APP" ? "client record" : "login account & profile"}</SelectItem>
                       <SelectItem value="REJECT">Reject</SelectItem>
                     </SelectContent>
                   </Select>

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import { User, LoginCredentials, RegisterData } from "@/services/types";
+import { User, LoginCredentials, RegisterData, isAdminRole } from "@/services/types";
 import { authService } from "@/services/authService";
 
 interface AuthContextType {
@@ -72,8 +72,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     login,
     register,
     logout,
-    isAdmin: user?.role === "ADMIN",
-    isClient: !!user && user.role !== "ADMIN",
+    isAdmin: isAdminRole(user?.role),
+    isClient: !!user && !isAdminRole(user.role),
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

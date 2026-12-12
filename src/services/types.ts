@@ -5,7 +5,7 @@ export interface User {
   firstName: string;
   lastName: string;
   phone?: string;
-  role: "ADMIN" | "CLIENT" | "SERVICE_PROVIDER";
+  role: "ADMIN" | "STAFF_ADMIN" | "CLIENT" | "SERVICE_PROVIDER";
   createdAt: string;
   updatedAt: string;
 }
@@ -56,7 +56,7 @@ export interface AuthUser {
   email: string;
   firstName: string;
   lastName: string;
-  role: "ADMIN" | "CLIENT" | "SERVICE_PROVIDER";
+  role: "ADMIN" | "STAFF_ADMIN" | "CLIENT" | "SERVICE_PROVIDER";
 }
 
 export interface LoginCredentials {
@@ -92,3 +92,6 @@ export interface PaginatedResponse<T> {
   limit: number;
   totalPages: number;
 }
+
+/** The same two roles the backend lets into the admin area. */
+export const isAdminRole = (role?: string) => role === "ADMIN" || role === "STAFF_ADMIN";

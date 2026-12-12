@@ -17,6 +17,7 @@ import {
   RefreshCw,
   AlertCircle,
   WifiOff,
+  Smartphone,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -185,6 +186,24 @@ const DashboardOverview = () => {
           </Button>
         </div>
       )}
+
+      {/* Waiting for review */}
+      {(overview?.newAppSubmissions || overview?.pendingRegistrations) ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          {[
+            { to: "/admin/app-inbox", icon: Smartphone, count: overview.newAppSubmissions, label: "from the mobile app to review" },
+            { to: "/admin/onboarding", icon: FileText, count: overview.pendingRegistrations, label: overview.pendingRegistrations === 1 ? "registration to review" : "registrations to review" },
+          ].map(({ to, icon: Icon, count, label }) =>
+            count ? (
+              <Link key={to} to={to} className="flex items-center gap-4 rounded-xl border bg-card p-4 transition-colors hover:bg-muted/50">
+                <Icon className="h-6 w-6 text-primary" />
+                <span className="flex-1"><strong>{count}</strong> {label}</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            ) : null
+          )}
+        </div>
+      ) : null}
 
       {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">

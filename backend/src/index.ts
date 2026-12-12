@@ -9,6 +9,8 @@ import appointmentsRouter from "./routes/appointments.js";
 import providersRouter from "./routes/providers.js";
 import dashboardRouter from "./routes/dashboard.js";
 import meRouter from "./routes/me.js";
+import appRouter from "./routes/app.js";
+import appSubmissionsRouter from "./routes/appSubmissions.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -19,6 +21,7 @@ const allowedOrigins = [
   "http://localhost:5173",
   "http://localhost:3000",
   "https://take-health-wellness.vercel.app",
+  "takehealth://", // the mobile app
 ].filter(Boolean) as string[];
 
 app.use(
@@ -35,6 +38,13 @@ app.use(
   })
 );
 
+// Accounts are created only through /api/registrations (website) and /api/app/register
+// (mobile app). Open sign-up would let someone claim another person's email before their
+// registration is approved, and be linked to that person's records.
+app.all("/api/auth/sign-up/*", (_req, res) => {
+  res.status(403).json({ message: "Please register through the website or the app." });
+});
+
 // Better Auth must be mounted BEFORE express.json() so it can parse its own body
 app.all("/api/auth/*", toNodeHandler(auth));
 
@@ -48,6 +58,8 @@ app.get("/health", (_req, res) => res.json({ status: "ok" }));
 // Routes
 app.use("/api/registrations", registrationsRouter);
 app.use("/api/me", meRouter);
+app.use("/api/app", appRouter);
+app.use("/api/app-submissions", appSubmissionsRouter);
 app.use("/api/patients", patientsRouter);
 app.use("/api/appointments", appointmentsRouter);
 app.use("/api/health-service-providers", providersRouter);

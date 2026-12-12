@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { ApiError } from "../services/api";
 import { authService } from "@/services/authService";
+import { isAdminRole } from "@/services/types";
 import { useAuth } from "@/hooks/useAuth";
 import loginImage from "@/assets/spa.png";
 
@@ -38,10 +39,10 @@ const Login = () => {
     try {
       await login({ email: formData.email, password: formData.password });
 
-      const role = authService.getStoredUser<{ role?: string }>()?.role;
-      const home = role === "ADMIN" ? "/admin" : "/portal";
+      const isAdmin = isAdminRole(authService.getStoredUser<{ role?: string }>()?.role);
+      const home = isAdmin ? "/admin" : "/portal";
       // Only honour `from` when it belongs to the area this role can actually use.
-      const dest = from && (role === "ADMIN") === from.startsWith("/admin") ? from : home;
+      const dest = from && isAdmin === from.startsWith("/admin") ? from : home;
 
       toast({ title: "Login Successful", description: "Welcome back!" });
       navigate(dest, { replace: true });

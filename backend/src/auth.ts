@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { bearer } from "better-auth/plugins";
 import { prisma } from "./db.js";
 
 export const auth = betterAuth({
@@ -7,12 +8,17 @@ export const auth = betterAuth({
 
   emailAndPassword: { enabled: true },
 
+  // The mobile app sends its session token in an Authorization header, not a cookie.
+  plugins: [bearer()],
+
   user: {
     additionalFields: {
       role: {
         type: "string",
         defaultValue: "CLIENT",
         required: false,
+        // Never accept a role from the client, or anyone could sign up as an admin.
+        input: false,
       },
     },
   },
@@ -24,6 +30,7 @@ export const auth = betterAuth({
   trustedOrigins: [
     process.env.FRONTEND_URL || "http://localhost:8080",
     "https://take-health-wellness.vercel.app",
-    "https://lovable.app",
+    // The mobile app, which has no web address of its own.
+    "takehealth://",
   ],
 });

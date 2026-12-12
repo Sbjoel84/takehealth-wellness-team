@@ -1,13 +1,14 @@
 import { Router, Request, Response } from "express";
 import { prisma } from "../db.js";
-import { requireAuth } from "../middleware/requireAuth.js";
+import { requireAdmin } from "../middleware/requireAuth.js";
 import { logActivity, type ActivityType } from "../lib/activity.js";
 
 const router = Router();
-router.use(requireAuth);
+// Other people's records. Clients read their own through /api/me and /api/app.
+router.use(requireAdmin);
 
 const fmtWhen = (d: Date) =>
-  d.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  d.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" });
 
 // Record an appointment event on the owning client's activity feed (best-effort).
 async function logAppointmentActivity(appointmentId: string, type: ActivityType, message: string) {
