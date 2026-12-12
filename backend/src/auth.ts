@@ -1,15 +1,15 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { bearer } from "better-auth/plugins";
+import { bearer } from "better-auth/plugins/bearer";
 import { prisma } from "./db.js";
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: "postgresql" }),
+  // The mobile app sends its session token in an Authorization header, not a cookie,
+  // and so does the website when third-party cookies are blocked.
+  plugins: [bearer()],
 
   emailAndPassword: { enabled: true },
-
-  // The mobile app sends its session token in an Authorization header, not a cookie.
-  plugins: [bearer()],
 
   user: {
     additionalFields: {

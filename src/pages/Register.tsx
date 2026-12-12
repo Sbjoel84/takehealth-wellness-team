@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Layout } from "@/components/layout/Layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,10 +11,22 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
+import { ApiError, apiRequest } from "@/services/api";
 
 const FORMSPREE_URL = import.meta.env.VITE_FORMSPREE_URL as string | undefined;
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Eye, EyeOff, CheckCircle2, CreditCard, Phone, Mail, Copy, Check } from "lucide-react";
+import { Eye, EyeOff, CheckCircle2, CreditCard, Phone, Mail, Copy, Check, Upload, Loader2 } from "lucide-react";
+
+const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
+const RECEIPT_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+
+const fileToBase64 = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
 
 // ─── Service/Plan catalogue (mirrors Services.tsx) ───────────────────────────
 
@@ -97,6 +109,10 @@ const Register = () => {
   const [step, setStep]             = useState(1);
   const [copied, setCopied]         = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState("");
+  const [registrationId, setRegistrationId] = useState<string | null>(null);
+  const [receiptUploading, setReceiptUploading] = useState(false);
+  const [receiptFileName, setReceiptFileName] = useState<string | null>(null);
+  const receiptInputRef = useRef<HTMLInputElement>(null);
 
   const [formData, setFormData] = useState({
     fullName:            "",
@@ -124,6 +140,10 @@ const Register = () => {
     if (step === 1) {
       if (!formData.fullName || !formData.email || !formData.password || !formData.phone) {
         toast({ title: "Please fill in all required fields", variant: "destructive" });
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+        toast({ title: "Please enter a valid email address", variant: "destructive" });
         return;
       }
       if (formData.password.length < 8) {
@@ -168,40 +188,32 @@ const Register = () => {
 
     try {
       // Save to backend database (primary)
-      const BASE_URL =
-        (import.meta.env.VITE_API_URL as string | undefined) ||
-        (import.meta.env.DEV ? "" : "https://take-health-web-api.onrender.com");
-
-      const apiRes = await fetch(`${BASE_URL}/api/registrations`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fullName:        formData.fullName,
-          email:           formData.email,
-          phone:           formData.phone,
-          dateOfBirth:     formData.dateOfBirth     || null,
-          gender:          formData.gender           || null,
-          maritalStatus:   formData.maritalStatus    || null,
-          address:         formData.address          || null,
-          emergencyContact:formData.emergencyContact || null,
-          emergencyPhone:  formData.emergencyPhone   || null,
-          serviceType:     urlTreatment
-                             ? `${SERVICE_LABELS[urlService] || formData.serviceType || urlService} — ${urlTreatment}`
-                             : (formData.serviceType || null),
-          planId:          urlPlan                   || null,
-          allergies:       formData.allergies        || null,
-          medicalHistory:  formData.medicalHistory   || null,
+      try {
+        const res = await apiRequest<{ data?: { id?: string } }>("/api/registrations", "POST", {
+          fullName:         formData.fullName.trim(),
+          email:            formData.email.trim(),
+          phone:            formData.phone.trim(),
+          dateOfBirth:      formData.dateOfBirth      || null,
+          gender:           formData.gender           || null,
+          maritalStatus:    formData.maritalStatus    || null,
+          address:          formData.address          || null,
+          emergencyContact: formData.emergencyContact || null,
+          emergencyPhone:   formData.emergencyPhone   || null,
+          serviceType:      urlTreatment
+                              ? `${SERVICE_LABELS[urlService] || formData.serviceType || urlService} — ${urlTreatment}`
+                              : (formData.serviceType || null),
+          planId:           urlPlan                   || null,
+          allergies:        formData.allergies        || null,
+          medicalHistory:   formData.medicalHistory   || null,
           // Used to create the client's login account when an admin approves.
-          password:        formData.password         || undefined,
-        }),
-      });
-
-      if (!apiRes.ok) {
-        const json = await apiRes.json().catch(() => ({}));
-        const msg = (json as { message?: string }).message;
-        // 409 = already registered, treat as success so user can see payment info
-        if (apiRes.status !== 409) {
-          throw new Error(msg || "Submission failed. Please try again.");
+          password:         formData.password,
+        });
+        setRegistrationId(res?.data?.id ?? null);
+      } catch (error) {
+        // Older deployments may still return 409 for a retry. The original
+        // registration can remain in place, so do not strand the client.
+        if (!(error instanceof ApiError && error.status === 409)) {
+          throw error;
         }
       }
 
@@ -227,6 +239,40 @@ const Register = () => {
     }
   };
 
+  const handleReceiptSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow re-selecting the same file after an error
+    if (!file || !registrationId) return;
+
+    if (!RECEIPT_TYPES.includes(file.type)) {
+      toast({ title: "Unsupported file", description: "Please upload a JPG, PNG, WEBP image or a PDF.", variant: "destructive" });
+      return;
+    }
+    if (file.size > RECEIPT_MAX_BYTES) {
+      toast({ title: "File too large", description: "The receipt must be 5 MB or smaller.", variant: "destructive" });
+      return;
+    }
+
+    setReceiptUploading(true);
+    try {
+      await apiRequest(`/api/registrations/${registrationId}/receipt`, "POST", {
+        fileName: file.name,
+        mimeType: file.type,
+        data: await fileToBase64(file),
+      });
+      setReceiptFileName(file.name);
+      toast({ title: "Receipt uploaded", description: "We'll confirm your payment within 24 hours." });
+    } catch (error) {
+      toast({
+        title: "Upload failed",
+        description: error instanceof Error ? error.message : "Please try again or send it to us directly.",
+        variant: "destructive",
+      });
+    } finally {
+      setReceiptUploading(false);
+    }
+  };
+
   const copyAccountNumber = () => {
     navigator.clipboard.writeText(BANK_DETAILS.accountNumber);
     setCopied(true);
@@ -241,7 +287,7 @@ const Register = () => {
         <div className="container mx-auto px-4 md:px-8 max-w-4xl">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center mb-8">
             <Link to="/" className="inline-flex items-center gap-2">
-              <img src="/logo.svg" alt="takehealth Logo" className="h-24 md:h-28 object-contain" />
+              <img src="/logo.svg" alt="takehealth Logo" className="h-24 md:h-28 object-contain rounded-xl" />
             </Link>
           </motion.div>
 
@@ -541,7 +587,7 @@ const Register = () => {
 
                       <p className="text-muted-foreground text-sm">
                         Please make a bank transfer of <strong>{planInfo?.price || "the plan amount"}</strong> to the account
-                        below. Send your proof of payment to us via phone or email to activate your account within 24 hours.
+                        below, then upload your payment receipt to activate your account within 24 hours.
                       </p>
 
                       {/* Bank details card */}
@@ -570,9 +616,46 @@ const Register = () => {
                         </div>
                       </div>
 
-                      {/* Contact to confirm */}
-                      <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 space-y-3">
-                        <p className="text-sm font-medium text-blue-800">After payment, send your proof of payment to:</p>
+                      {/* Upload receipt + contact */}
+                      <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <p className="text-sm font-medium text-blue-800">After payment, upload your receipt:</p>
+                          {registrationId ? (
+                            <>
+                              <input
+                                ref={receiptInputRef}
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,application/pdf"
+                                className="hidden"
+                                onChange={handleReceiptSelected}
+                              />
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={receiptFileName ? "outline" : "default"}
+                                disabled={receiptUploading}
+                                onClick={() => receiptInputRef.current?.click()}
+                              >
+                                {receiptUploading ? (
+                                  <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Uploading…</>
+                                ) : receiptFileName ? (
+                                  <><Upload className="w-4 h-4 mr-2" />Replace Receipt</>
+                                ) : (
+                                  <><Upload className="w-4 h-4 mr-2" />Upload Receipt</>
+                                )}
+                              </Button>
+                            </>
+                          ) : (
+                            <p className="text-sm text-blue-700">Please send your receipt to the contacts below.</p>
+                          )}
+                        </div>
+                        {receiptFileName && (
+                          <p className="flex items-center gap-2 text-sm text-green-700">
+                            <CheckCircle2 className="w-4 h-4" />Uploaded: {receiptFileName}
+                          </p>
+                        )}
+                        <p className="text-xs text-blue-700">JPG, PNG, WEBP or PDF, up to 5 MB.</p>
+                        <p className="text-sm font-medium text-blue-800 border-t border-blue-200 pt-3">For more information, contact:</p>
                         <div className="space-y-2">
                           <a href={`tel:${CONTACT.phone}`}
                             className="flex items-center gap-2 text-sm text-blue-700 hover:underline">

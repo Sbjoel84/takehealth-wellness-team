@@ -8,8 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { AlertCircle, Loader2, RefreshCw, CheckCircle2, XCircle } from "lucide-react";
-import { apiRequest, ApiError } from "@/services/api";
+import { AlertCircle, Loader2, RefreshCw, CheckCircle2, XCircle, Receipt } from "lucide-react";
+import { apiRequest, ApiError, BASE_URL, getToken } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 
 interface Registration {
@@ -30,6 +30,8 @@ interface Registration {
   medicalHistory: string | null;
   reviewedAt: string | null;
   source?: "WEBSITE" | "MOBILE_APP";
+  receiptUploadedAt: string | null;
+  receiptFileName: string | null;
   createdAt: string;
 }
 
@@ -118,6 +120,33 @@ const RegistrationList = () => {
       });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const viewReceipt = async (reg: Registration) => {
+    // Open the tab synchronously so popup blockers allow it, then fill it in.
+    const tab = window.open("", "_blank");
+    try {
+      const token = getToken();
+      const res = await fetch(`${BASE_URL}/api/registrations/${reg.id}/receipt`, {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.message || `Could not load receipt (${res.status})`);
+      }
+      const url = URL.createObjectURL(await res.blob());
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      tab?.close();
+      toast({
+        title: "Could not open receipt",
+        description: err instanceof Error ? err.message : "Please try again.",
+        variant: "destructive",
+      });
     }
   };
 
@@ -213,8 +242,16 @@ const RegistrationList = () => {
                     {reg.source === "MOBILE_APP" && <Badge variant="secondary">Mobile app</Badge>}
                     {reg.serviceType && <Badge variant="outline">{reg.serviceType}</Badge>}
                     <Badge className={statusColors[reg.status] || "bg-gray-500"}>{reg.status}</Badge>
+                    {reg.receiptUploadedAt && (
+                      <Badge variant="outline" className="border-green-600 text-green-700">Receipt uploaded</Badge>
+                    )}
                   </div>
                   <div className="flex items-center gap-3">
+                    {reg.receiptUploadedAt && (
+                      <Button variant="outline" size="sm" onClick={() => viewReceipt(reg)}>
+                        <Receipt className="w-4 h-4 mr-2" />View Receipt
+                      </Button>
+                    )}
                     <p className="text-sm text-muted-foreground">
                       {new Date(reg.createdAt).toLocaleDateString()}
                     </p>

@@ -33,7 +33,7 @@ export const documentService = {
     const token = localStorage.getItem("token");
     const BASE_URL =
       (import.meta.env.VITE_API_URL as string | undefined) ||
-      (import.meta.env.DEV ? "" : "https://take-health-web-api.onrender.com");
+      (import.meta.env.DEV ? "" : "https://takehealth-wellness-team-backend.onrender.com");
 
     const res = await fetch(`${BASE_URL}/api/documents`, {
       method: "POST",

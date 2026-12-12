@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 export type ActivityType =
   | "REGISTRATION_SUBMITTED"
   | "REGISTRATION_APPROVED"
+  | "RECEIPT_UPLOADED"
   | "PROVIDER_ASSIGNED"
   | "APPOINTMENT_SCHEDULED"
   | "APPOINTMENT_CONFIRMED"

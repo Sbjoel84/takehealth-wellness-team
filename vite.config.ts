@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => ({
       // In development, set VITE_BACKEND_PROXY=http://localhost:5000 to hit a local backend.
       // In CI / staging it falls back to the live Render service.
       "/api": {
-        target: process.env.VITE_BACKEND_PROXY || "https://take-health-web-api.onrender.com",
+        target: process.env.VITE_BACKEND_PROXY || "https://takehealth-wellness-team-backend.onrender.com",
         changeOrigin: true,
         secure: true,
         proxyTimeout: 120_000,
