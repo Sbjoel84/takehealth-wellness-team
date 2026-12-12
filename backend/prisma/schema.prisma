@@ -24,6 +24,7 @@ model User {
   patient  Patient?
 
   appSubmissions AppSubmission[]
+  planOrders     PlanOrder[]
 
   @@map("user")
 }
@@ -208,6 +209,39 @@ model AppSubmission {
   @@unique([userId, kind, ref])
   @@index([status, createdAt])
   @@map("app_submission")
+}
+
+// ─── Plans bought in the mobile app ──────────────────────────────────────────
+// Names and price are copied from the catalogue when ordered, so later price changes
+// never alter what someone agreed to pay.
+
+model PlanOrder {
+  id                String    @id @default(cuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  serviceId         String
+  planId            String
+  optionName        String?
+  serviceTitle      String
+  planName          String
+  priceText         String
+  amount            Int       // whole Naira
+  status            String    @default("AWAITING_PAYMENT") // AWAITING_PAYMENT | PAYMENT_SUBMITTED | ACTIVE | DECLINED | CANCELLED
+  receiptData       Bytes?
+  receiptMimeType   String?
+  receiptFileName   String?
+  receiptUploadedAt DateTime?
+  adminNotes        String?   // internal, never sent to the app
+  clientMessage     String?   // shown to the client in the app
+  reviewedAt        DateTime?
+  reviewedBy        String?
+  activatedAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([status, updatedAt])
+  @@map("plan_order")
 }
 
 // ─── Client activity feed ────────────────────────────────────────────────────

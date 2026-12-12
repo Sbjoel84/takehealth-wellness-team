@@ -4,6 +4,7 @@ import { motion, AnimatePresence, useMotionValue, useSpring } from "framer-motio
 import { ArrowLeft, ArrowRight, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SVGOverlay } from "./SVGOverlay";
+import { AppDownload, StoreButtons } from "./AppDownload";
 
 // Slides data
 const slides = [
@@ -365,6 +366,9 @@ export function HeroSection() {
                 </motion.div>
               )}
 
+              {/* Smaller screens have no room for the phone beside the caption */}
+              <StoreButtons className={`mb-6 lg:hidden ${currentIndex === 5 ? "justify-center" : currentIndex === 1 ? "justify-end" : ""}`} />
+
               {/* Trust Indicators - Only show on slides 0-4 (not center slide) */}
               {currentIndex !== 5 && (
                 <motion.div
@@ -388,6 +392,13 @@ export function HeroSection() {
             </motion.div>
           </AnimatePresence>
         </motion.div>
+      </div>
+
+      {/* Mobile app, on the side the caption leaves free */}
+      <div
+        className={`absolute bottom-28 z-20 hidden lg:block ${currentIndex === 1 ? "left-8 xl:left-24" : "right-8 xl:right-24"}`}
+      >
+        <AppDownload />
       </div>
 
       {/* Navigation Controls */}

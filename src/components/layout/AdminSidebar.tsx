@@ -16,6 +16,7 @@ import {
   Activity,
   MessageSquare,
   Smartphone,
+  CreditCard,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -31,6 +32,7 @@ const menuItems = [
   { path: "/admin/clients", icon: Users, label: "Clients" },
   { path: "/admin/onboarding", icon: FileStack, label: "Registrations" },
   { path: "/admin/app-inbox", icon: Smartphone, label: "App inbox" },
+  { path: "/admin/plan-orders", icon: CreditCard, label: "Plan orders" },
   { path: "/admin/appointments", icon: Calendar, label: "Appointments" },
   { path: "/admin/providers", icon: Stethoscope, label: "Providers" },
   { path: "/admin/progress", icon: Activity, label: "Progress" },

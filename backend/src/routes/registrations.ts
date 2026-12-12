@@ -3,11 +3,9 @@ import { prisma } from "../db.js";
 import { auth } from "../auth.js";
 import { requireAdmin } from "../middleware/requireAuth.js";
 import { logActivity } from "../lib/activity.js";
+import { readReceipt, sendReceipt } from "../lib/receipts.js";
 
 const router = Router();
-
-const RECEIPT_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
-const RECEIPT_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 
 // Every column except the stored password and the (large) receipt bytes.
 const registrationListSelect = {
@@ -122,24 +120,9 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
 // the person who submitted the form.
 router.post("/:id/receipt", async (req: Request, res: Response): Promise<void> => {
   try {
-    const { fileName, mimeType, data } = req.body ?? {};
-
-    if (typeof data !== "string" || !data || typeof mimeType !== "string") {
-      res.status(400).json({ success: false, message: "Please choose a receipt file to upload" });
-      return;
-    }
-    if (!RECEIPT_MIME_TYPES.includes(mimeType)) {
-      res.status(400).json({ success: false, message: "Receipt must be a JPG, PNG, WEBP image or a PDF" });
-      return;
-    }
-
-    const bytes = Buffer.from(data, "base64");
-    if (bytes.length === 0) {
-      res.status(400).json({ success: false, message: "The receipt file is empty" });
-      return;
-    }
-    if (bytes.length > RECEIPT_MAX_BYTES) {
-      res.status(413).json({ success: false, message: "Receipt must be 5 MB or smaller" });
+    const result = readReceipt(req.body);
+    if (!result.receipt) {
+      res.status(result.status).json({ success: false, message: result.error });
       return;
     }
 
@@ -156,19 +139,7 @@ router.post("/:id/receipt", async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    const safeName = typeof fileName === "string" && fileName.trim()
-      ? fileName.trim().replace(/[^\w.\- ]/g, "_").slice(0, 120)
-      : "receipt";
-
-    await prisma.clientRegistration.update({
-      where: { id: reg.id },
-      data: {
-        receiptData: bytes,
-        receiptMimeType: mimeType,
-        receiptFileName: safeName,
-        receiptUploadedAt: new Date(),
-      },
-    });
+    await prisma.clientRegistration.update({ where: { id: reg.id }, data: result.receipt });
 
     await logActivity({
       type: "RECEIPT_UPLOADED",
@@ -190,14 +161,7 @@ router.get("/:id/receipt", requireAdmin, async (req: Request, res: Response): Pr
       where: { id: req.params.id },
       select: { receiptData: true, receiptMimeType: true, receiptFileName: true },
     });
-    if (!reg?.receiptData) {
-      res.status(404).json({ message: "No receipt uploaded for this registration" });
-      return;
-    }
-    res.setHeader("Content-Type", reg.receiptMimeType || "application/octet-stream");
-    res.setHeader("Content-Disposition", `inline; filename="${reg.receiptFileName || "receipt"}"`);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.send(Buffer.from(reg.receiptData));
+    sendReceipt(res, reg);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Server error" });

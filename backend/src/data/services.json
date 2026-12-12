@@ -1,0 +1,1044 @@
+{
+  "currency": "NGN",
+  "contact": {
+    "phone": "+2349135893755",
+    "email": "info@takehealthglobal.com",
+    "address": "B02 - B09 Premium Plaza, Plot 759 Akpabuyo Street, Off Dutse Bwari Expressway, Kubwa, FCT Nigeria 901101",
+    "hours": [
+      {
+        "days": "Monday - Friday",
+        "open": "08:00",
+        "close": "20:00"
+      },
+      {
+        "days": "Saturday",
+        "open": "09:00",
+        "close": "17:00"
+      },
+      {
+        "days": "Sunday",
+        "closed": true
+      }
+    ]
+  },
+  "payment": {
+    "bankName": "First Bank of Nigeria",
+    "accountName": "Takehealth Global Ltd",
+    "accountNumber": "3156789012"
+  },
+  "services": [
+    {
+      "id": "gym",
+      "title": "Gym Services",
+      "tagline": "Move Better. Feel Stronger Live Fully.",
+      "description": "At takehealth Global Ltd, our gym is more than a workout space; it is a results-driven wellness environment designed to help you build strength, flexibility, endurance, and confidence at every stage of your fitness journey.",
+      "image": "/images/services/gym.jpg",
+      "highlights": [
+        "State-of-the-art equipment",
+        "Certified fitness professionals",
+        "Personalized programs",
+        "Supportive atmosphere"
+      ],
+      "plans": [
+        {
+          "planId": "basic",
+          "tier": "basic",
+          "name": "BASIC PACKAGE - Move Better",
+          "description": "Perfect for individuals who prefer self-guided workouts with professional facilities.",
+          "priceText": "₦20,000",
+          "priceMin": 20000,
+          "priceMax": 20000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Full gym access (strength, cardio and functional zones)",
+            "Use of all standard gym equipment",
+            "Clean, safe, and supportive workout environment",
+            "Access to member-only fitness tips and updates"
+          ],
+          "options": []
+        },
+        {
+          "planId": "premium",
+          "tier": "premium",
+          "name": "PREMIUM PACKAGE - Feel Stronger",
+          "description": "For members who want structure, guidance, and consistent progress.",
+          "priceText": "₦30,000",
+          "priceMin": 30000,
+          "priceMax": 30000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Full gym access",
+            "Personal fitness coaching",
+            "Customised workout plan",
+            "Monthly progress check-ins",
+            "Basic fitness assessment"
+          ],
+          "options": []
+        },
+        {
+          "planId": "elite",
+          "tier": "elite",
+          "name": "ELITE PACKAGE - Live Fully",
+          "description": "Our most comprehensive gym experience for maximum results and performance.",
+          "priceText": "₦40,000",
+          "priceMin": 40000,
+          "priceMax": 40000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Full gym access",
+            "Personal fitness coaching",
+            "Comprehensive fitness testing and body assessment",
+            "Performance tracking and goal reviews",
+            "Priority booking and trainer support",
+            "Integrated wellness referrals"
+          ],
+          "options": []
+        }
+      ],
+      "treatments": []
+    },
+    {
+      "id": "spa",
+      "title": "Spa and Wellness",
+      "tagline": "Relax. Refresh. Rejuvenate.",
+      "description": "At takehealth Global Ltd, our Spa and Massage Therapy services are designed to rejuvenate your body, calm your mind, and elevate your confidence.",
+      "image": "/images/services/spa.jpg",
+      "highlights": [
+        "Professional therapists",
+        "Premium products",
+        "Tranquil environment",
+        "Customised treatments"
+      ],
+      "plans": [
+        {
+          "planId": "basic",
+          "tier": "basic",
+          "name": "BASIC MEMBERSHIP",
+          "description": "Ideal for light wellness maintenance.",
+          "priceText": "₦80,000",
+          "priceMin": 80000,
+          "priceMax": 80000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "2 Swedish or Aromatherapy Massages (60 mins each)",
+            "10% discount on additional spa services",
+            "Complimentary wellness consultation (quarterly)"
+          ],
+          "options": []
+        },
+        {
+          "planId": "premium",
+          "tier": "premium",
+          "name": "PREMIUM MEMBERSHIP",
+          "description": "Perfect for active individuals and professionals.",
+          "priceText": "₦150,000",
+          "priceMin": 150000,
+          "priceMax": 150000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "4 Massage Sessions (Swedish, Deep Tissue, or Sports)",
+            "1 Body Scrub or Body Wrap",
+            "Priority booking and flexible scheduling",
+            "15% discount on all spa services",
+            "Complimentary wellness consultation (monthly)"
+          ],
+          "options": []
+        },
+        {
+          "planId": "elite",
+          "tier": "elite",
+          "name": "ELITE MEMBERSHIP",
+          "description": "Designed for high-performance lifestyles and total rejuvenation.",
+          "priceText": "₦250,000",
+          "priceMin": 250000,
+          "priceMax": 250000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Weekly Massage Therapy (any massage type)",
+            "2 Spa Treatments (body scrub or wrap)",
+            "1 Signature Relaxation Package monthly",
+            "VIP treatment room access",
+            "Priority and same-day booking",
+            "20% discount on all spa services",
+            "Dedicated wellness advisor"
+          ],
+          "options": []
+        }
+      ],
+      "treatments": [
+        {
+          "heading": "Spa & Massage Therapy",
+          "intro": "Individual treatments you can book on their own or as part of a membership.",
+          "items": [
+            {
+              "name": "Swedish Massage",
+              "description": "A gentle, full-body massage focused on relaxation and stress relief.",
+              "benefits": "Improves circulation, reduces stress, enhances sleep"
+            },
+            {
+              "name": "Deep Tissue Massage",
+              "description": "Targets deeper muscle layers to relieve chronic pain and tension.",
+              "benefits": "Eases muscle stiffness, improves mobility, supports injury prevention"
+            },
+            {
+              "name": "Sports Massage",
+              "description": "Designed for active individuals and athletes before or after training.",
+              "benefits": "Faster recovery, reduced muscle soreness, improved performance"
+            },
+            {
+              "name": "Hot Stone Massage",
+              "description": "Uses heated stones to relax muscles and improve energy flow.",
+              "benefits": "Deep relaxation, stress relief, improved circulation"
+            },
+            {
+              "name": "Aromatherapy Massage",
+              "description": "Combines essential oils with massage techniques for emotional and physical balance.",
+              "benefits": "Reduces anxiety, improves mood, boosts immunity"
+            }
+          ]
+        },
+        {
+          "heading": "Spa & Body Care",
+          "intro": null,
+          "items": [
+            {
+              "name": "Body Scrub & Polish",
+              "description": "Exfoliating treatment to remove dead skin and restore smoothness.",
+              "benefits": "Improves skin texture, enhances circulation"
+            },
+            {
+              "name": "Body Wrap (Detox / Hydrating)",
+              "description": "Nourishing wrap to detoxify or deeply moisturise the skin.",
+              "benefits": "Skin rejuvenation, relaxation, detox support"
+            },
+            {
+              "name": "Signature Relaxation Package",
+              "description": "A combination of massage, body scrub, and aromatherapy.",
+              "benefits": "Full-body rejuvenation, stress reset"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "skincare",
+      "title": "Skin Care Services",
+      "tagline": "Healthy Skin. Confident You.",
+      "description": "At takehealth Global Ltd, our Skin Care services are designed to do more than improve appearance; they support overall health, confidence, and well-being.",
+      "image": "/images/services/skincare.jpg",
+      "highlights": [
+        "Advanced treatments",
+        "Expert estheticians",
+        "Personalised care",
+        "Medical-grade products"
+      ],
+      "plans": [
+        {
+          "planId": "basic",
+          "tier": "basic",
+          "name": "BASIC GLOW MEMBERSHIP",
+          "description": "Ideal for maintenance and first-time clients.",
+          "priceText": "₦30,000",
+          "priceMin": 30000,
+          "priceMax": 30000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "1 professional facial per month",
+            "Quarterly skin assessment",
+            "Personalised home-care routine guidance",
+            "Member-only treatment discounts"
+          ],
+          "options": []
+        },
+        {
+          "planId": "premium",
+          "tier": "premium",
+          "name": "PREMIUM RADIANCE MEMBERSHIP",
+          "description": "For visible transformation and corrective care.",
+          "priceText": "₦75,000",
+          "priceMin": 75000,
+          "priceMax": 75000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "2 professional treatments per month (facials or peels)",
+            "Bi-monthly skin analysis",
+            "Dermatology consultation (quarterly)",
+            "Lifestyle and skincare coaching",
+            "Priority booking and exclusive discounts"
+          ],
+          "options": []
+        },
+        {
+          "planId": "elite",
+          "tier": "elite",
+          "name": "ELITE LUMINANCE MEMBERSHIP",
+          "description": "Our most comprehensive skin wellness experience.",
+          "priceText": "₦150,000",
+          "priceMin": 150000,
+          "priceMax": 150000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Unlimited monthly treatments (within care plan)",
+            "Monthly dermatology consultations",
+            "Advanced corrective and rejuvenation treatments",
+            "Full lifestyle, nutrition, and skin health integration",
+            "VIP priority access and concierge booking"
+          ],
+          "options": []
+        }
+      ],
+      "treatments": [
+        {
+          "heading": "Skin Care Treatments",
+          "intro": "Recreated as bookable treatments, tailored to your skin type and goals.",
+          "items": [
+            {
+              "name": "Professional Facials",
+              "description": "Customised facials designed to cleanse, hydrate, repair, and protect the skin.",
+              "points": [
+                "Express Facials",
+                "Signature Facials",
+                "Advanced / Anti-Ageing Facials",
+                "Acne and congestion"
+              ]
+            },
+            {
+              "name": "Chemical Peels",
+              "description": "Advanced exfoliation treatments to renew skin texture and tone.",
+              "points": [
+                "Mild to medical-grade peels",
+                "Treatment for hyperpigmentation, acne scars, fine lines, and dull skin"
+              ]
+            },
+            {
+              "name": "Corrective & Advanced Treatments",
+              "description": "Targeted solutions for long-term skin health.",
+              "points": [
+                "Anti-ageing therapies",
+                "Scar and pigmentation management",
+                "Skin tightening and rejuvenation protocols"
+              ]
+            },
+            {
+              "name": "Lifestyle & Skin Health Coaching",
+              "description": "Because great skin is built daily.",
+              "points": [
+                "Skincare routines tailored to your lifestyle",
+                "Nutrition and hydration guidance for skin health",
+                "Stress management and sleep optimisation tips"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dental",
+      "title": "Dental Care Services",
+      "tagline": "Smile Better with Us. Lasting Confidence.",
+      "description": "At takehealth Global Ltd, we believe oral health is a vital part of whole-body wellness. A healthy mouth supports proper nutrition, boosts confidence, and reduces the risk of systemic health issues.",
+      "image": "/images/services/dental.jpg",
+      "highlights": [
+        "Family-friendly care",
+        "Modern technology",
+        "Comprehensive services",
+        "Comfortable environment"
+      ],
+      "plans": [
+        {
+          "planId": "basic",
+          "tier": "basic",
+          "name": "BASIC DENTAL PLAN",
+          "description": "Ideal for individuals seeking routine care.",
+          "priceText": "₦120,000",
+          "priceMin": 120000,
+          "priceMax": 120000,
+          "isFrom": false,
+          "billing": {
+            "unit": "year",
+            "count": 1
+          },
+          "billingText": "Year",
+          "features": [
+            "1 Dental Consultation",
+            "1 Scaling and Polishing",
+            "Oral Hygiene Instruction",
+            "10% Discount on Fillings and X-Rays"
+          ],
+          "options": []
+        },
+        {
+          "planId": "premium",
+          "tier": "premium",
+          "name": "PREMIUM DENTAL PLAN",
+          "description": "For individuals and families prioritising consistent care.",
+          "priceText": "₦250,000",
+          "priceMin": 250000,
+          "priceMax": 250000,
+          "isFrom": false,
+          "billing": {
+            "unit": "year",
+            "count": 1
+          },
+          "billingText": "Year",
+          "features": [
+            "2 Dental Consultations",
+            "2 Scaling and Polishing Sessions",
+            "1 Deep Cleaning (Curettage)",
+            "1 Dental X-Ray",
+            "15% Discount on Fillings, Whitening and Dentures"
+          ],
+          "options": []
+        },
+        {
+          "planId": "elite",
+          "tier": "elite",
+          "name": "ELITE DENTAL PLAN",
+          "description": "Comprehensive dental wellness and cosmetic support.",
+          "priceText": "₦600,000",
+          "priceMin": 600000,
+          "priceMax": 600000,
+          "isFrom": false,
+          "billing": {
+            "unit": "year",
+            "count": 1
+          },
+          "billingText": "Year",
+          "features": [
+            "Unlimited Dental Consultations",
+            "2 Scaling and Polishing",
+            "1 Deep Cleaning (Curettage)",
+            "Teeth Whitening (1 Session)",
+            "Priority Booking",
+            "20% Discount on Crowns, Braces and Veneers"
+          ],
+          "options": []
+        }
+      ],
+      "treatments": []
+    },
+    {
+      "id": "elite",
+      "title": "Elite Sport Care",
+      "tagline": "Peak Performance. No Limits.",
+      "description": "Achieve peak performance with Elite Sport Care, designed for athletes and serious fitness enthusiasts.",
+      "image": "/images/services/elite.jpg",
+      "highlights": [
+        "Sports scientists",
+        "Elite coaches",
+        "Physiotherapy",
+        "Recovery specialists"
+      ],
+      "plans": [
+        {
+          "planId": "basic",
+          "tier": "basic",
+          "name": "ELITE BASIC",
+          "description": "Foundational performance support for emerging athletes.",
+          "priceText": "₦55,000",
+          "priceMin": 55000,
+          "priceMax": 55000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Athlete Intake + Goal Mapping (Month 1)",
+            "Movement and Injury-Risk Screen (Quarterly)",
+            "Performance Testing (1 per Quarter)",
+            "2 x 1:1 Coaching Sessions per month",
+            "1 x Physio Treatment per month",
+            "Personalised Training Plan",
+            "10% discount on add-ons"
+          ],
+          "options": []
+        },
+        {
+          "planId": "premium",
+          "tier": "premium",
+          "name": "ELITE PREMIUM",
+          "description": "Comprehensive performance package.",
+          "priceText": "₦110,000",
+          "priceMin": 110000,
+          "priceMax": 110000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Movement and Injury-Risk Screen (Bi-monthly)",
+            "Performance Testing (1 per Month)",
+            "4 x 1:1 Coaching Sessions per month",
+            "4 x Group Performance Sessions per month",
+            "2 x Physio Treatment per month",
+            "Detailed Training Plan",
+            "15% discount on add-ons"
+          ],
+          "options": []
+        },
+        {
+          "planId": "elite",
+          "tier": "elite",
+          "name": "ELITE ELITE",
+          "description": "Maximum performance support for serious athletes.",
+          "priceText": "₦195,000",
+          "priceMin": 195000,
+          "priceMax": 195000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Movement and Injury-Risk Screen (Monthly)",
+            "Performance Testing (2 per Month)",
+            "8 x 1:1 Coaching Sessions per month",
+            "8 x Group Performance Sessions per month",
+            "4 x Physio Treatment per month",
+            "High-performance periodisation plan",
+            "20% discount on add-ons"
+          ],
+          "options": []
+        }
+      ],
+      "treatments": []
+    },
+    {
+      "id": "rehab",
+      "title": "Rehabilitative Care",
+      "tagline": "Recover Stronger.",
+      "description": "Recover stronger with our specialised Rehabilitative Care. Our physical therapists and rehab specialists provide personalised programs to help you heal from injuries.",
+      "image": "/images/services/rehab.jpg",
+      "highlights": [
+        "Customised Therapy Plans",
+        "Expert Techniques",
+        "Integrated Approach",
+        "Supportive Environment"
+      ],
+      "plans": [
+        {
+          "planId": "basic",
+          "tier": "basic",
+          "name": "BASIC REHAB",
+          "description": "Essential rehabilitation support.",
+          "priceText": "₦380,000",
+          "priceMin": 380000,
+          "priceMax": 380000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "1 Month",
+          "features": [
+            "Initial assessment and personalised therapy plan",
+            "2 rehab sessions per week",
+            "Access to group rehab classes"
+          ],
+          "options": []
+        },
+        {
+          "planId": "premium",
+          "tier": "premium",
+          "name": "PREMIUM REHAB",
+          "description": "Enhanced recovery with progress tracking.",
+          "priceText": "₦420,000",
+          "priceMin": 420000,
+          "priceMax": 420000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 2
+          },
+          "billingText": "2 Months",
+          "features": [
+            "All Basic features",
+            "3 rehab sessions per week",
+            "Progress tracking and weekly review with therapist",
+            "Access to rehabilitation resources and home exercise plan"
+          ],
+          "options": []
+        },
+        {
+          "planId": "elite",
+          "tier": "elite",
+          "name": "ELITE REHAB",
+          "description": "Comprehensive daily rehabilitation.",
+          "priceText": "₦540,000",
+          "priceMin": 540000,
+          "priceMax": 540000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 3
+          },
+          "billingText": "3 Months",
+          "features": [
+            "All Premium features",
+            "Daily therapy sessions (6 per week)",
+            "One-on-one coaching with a senior rehab specialist",
+            "Priority booking and ongoing lifestyle support"
+          ],
+          "options": []
+        }
+      ],
+      "treatments": []
+    },
+    {
+      "id": "nutrition",
+      "title": "Nutritional Care Services",
+      "tagline": "Nourish Your Body. Fuel Your Life.",
+      "description": "At takehealth Global Ltd, Nutritional Care is more than food plans; it is a lifestyle strategy.",
+      "image": "/images/services/nutrition.jpg",
+      "highlights": [
+        "Personalized Meal Plans",
+        "Weight Management",
+        "Sports Nutrition",
+        "Therapeutic Nutrition"
+      ],
+      "plans": [
+        {
+          "planId": "basic",
+          "tier": "basic",
+          "name": "FIT START BUNDLE",
+          "description": "Ideal for beginners starting their wellness journey.",
+          "priceText": "From ₦50,000",
+          "priceMin": 50000,
+          "priceMax": 50000,
+          "isFrom": true,
+          "billing": null,
+          "billingText": "",
+          "features": [],
+          "options": [
+            {
+              "name": "Regular",
+              "includes": "1 month gym + 1 nutrition session",
+              "priceText": "₦50,000",
+              "priceMin": 50000,
+              "priceMax": 50000,
+              "isFrom": false
+            },
+            {
+              "name": "Premium",
+              "includes": "2 months gym + 2 nutrition sessions",
+              "priceText": "₦100,000",
+              "priceMin": 100000,
+              "priceMax": 100000,
+              "isFrom": false
+            },
+            {
+              "name": "Classic",
+              "includes": "3 months gym + 3 nutrition sessions",
+              "priceText": "₦150,000",
+              "priceMin": 150000,
+              "priceMax": 150000,
+              "isFrom": false
+            }
+          ]
+        },
+        {
+          "planId": "premium",
+          "tier": "premium",
+          "name": "HEALTH BOOST BUNDLE",
+          "description": "For consistency, accountability, and steady progress.",
+          "priceText": "From ₦120,000",
+          "priceMin": 120000,
+          "priceMax": 120000,
+          "isFrom": true,
+          "billing": null,
+          "billingText": "",
+          "features": [],
+          "options": [
+            {
+              "name": "Regular",
+              "includes": "1 month gym + weekly nutrition check-ins",
+              "priceText": "₦120,000",
+              "priceMin": 120000,
+              "priceMax": 120000,
+              "isFrom": false
+            },
+            {
+              "name": "Premium",
+              "includes": "2 months gym + weekly nutrition check-ins",
+              "priceText": "₦150,000",
+              "priceMin": 150000,
+              "priceMax": 150000,
+              "isFrom": false
+            },
+            {
+              "name": "Classic",
+              "includes": "3 months gym + weekly nutrition check-ins",
+              "priceText": "₦180,000",
+              "priceMin": 180000,
+              "priceMax": 180000,
+              "isFrom": false
+            }
+          ]
+        },
+        {
+          "planId": "elite",
+          "tier": "elite",
+          "name": "NEW YOU BUNDLE",
+          "description": "Total lifestyle reset with personalised nutrition support.",
+          "priceText": "From ₦150,000",
+          "priceMin": 150000,
+          "priceMax": 150000,
+          "isFrom": true,
+          "billing": null,
+          "billingText": "",
+          "features": [],
+          "options": [
+            {
+              "name": "Regular",
+              "includes": "1 month gym + personalised meal plan + weekly check-ins",
+              "priceText": "₦150,000",
+              "priceMin": 150000,
+              "priceMax": 150000,
+              "isFrom": false
+            },
+            {
+              "name": "Premium",
+              "includes": "2 months gym + personalised meal plan + weekly check-ins",
+              "priceText": "₦180,000",
+              "priceMin": 180000,
+              "priceMax": 180000,
+              "isFrom": false
+            },
+            {
+              "name": "Classic",
+              "includes": "3 months gym + personalised meal plan + weekly check-ins",
+              "priceText": "₦200,000",
+              "priceMin": 200000,
+              "priceMax": 200000,
+              "isFrom": false
+            }
+          ]
+        }
+      ],
+      "treatments": []
+    },
+    {
+      "id": "counselling",
+      "title": "Counselling Services",
+      "tagline": "Your Mental Health Matters.",
+      "description": "Your mental health matters. Our Counselling services provide a confidential, caring space to work through stress, anxiety, relationship challenges, grief, burnout, and life transitions.",
+      "image": "/images/services/counselling.jpg",
+      "highlights": [
+        "Individual Therapy",
+        "Group Sessions",
+        "Wellness Coaching",
+        "Online Sessions"
+      ],
+      "plans": [
+        {
+          "planId": "basic",
+          "tier": "basic",
+          "name": "BASIC",
+          "description": "Best for maintenance and mild to moderate stress support.",
+          "priceText": "₦75,000",
+          "priceMin": 75000,
+          "priceMax": 75000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "1x Intake/Review session (Month 1 only)",
+            "2x 1:1 therapy sessions (50 mins)",
+            "1x group session (any available group)",
+            "1x mindfulness mini-session (20-30 mins)",
+            "10% discount on extra sessions"
+          ],
+          "options": []
+        },
+        {
+          "planId": "premium",
+          "tier": "premium",
+          "name": "PREMIUM",
+          "description": "Best for active goals, anxiety/stress management, and consistent coaching.",
+          "priceText": "₦150,000",
+          "priceMin": 150000,
+          "priceMax": 150000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "1x intake/review (Month 1) + monthly progress review",
+            "4x 1:1 therapy sessions",
+            "2x group sessions",
+            "2x mindfulness/coaching sessions",
+            "Between-session support (business hours) via check-in messages",
+            "15% discount on add-ons"
+          ],
+          "options": []
+        },
+        {
+          "planId": "elite",
+          "tier": "elite",
+          "name": "ELITE",
+          "description": "Best for high-pressure professionals, athletes, founders, or complex life transitions.",
+          "priceText": "₦295,000",
+          "priceMin": 295000,
+          "priceMax": 295000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "1x intake + monthly structured care plan",
+            "8x 1:1 therapy sessions",
+            "4x group sessions",
+            "4x mindfulness/coaching sessions",
+            "Priority booking + faster rescheduling options",
+            "20% discount on add-ons",
+            "Quarterly wellbeing review report"
+          ],
+          "options": []
+        }
+      ],
+      "treatments": []
+    },
+    {
+      "id": "health360",
+      "title": "Health360+ Program",
+      "tagline": "Where Fitness Meets Function and Feelings",
+      "description": "Health360+ is your all-in-one, adaptive wellness plan, built around monthly body assessments and progress reviews.",
+      "image": "/images/services/gym.jpg",
+      "highlights": [
+        "Monthly Assessments",
+        "Customised Plans",
+        "Mental Health Check-ins",
+        "Nutrition Guidance"
+      ],
+      "plans": [
+        {
+          "planId": "basic",
+          "tier": "basic",
+          "name": "HEALTH360+ BASIC",
+          "description": "Best for busy professionals, wellness starters, weight loss + stress control.",
+          "priceText": "₦260,000",
+          "priceMin": 260000,
+          "priceMax": 260000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Gym (Premium): coaching + progress check-ins",
+            "Nutrition (Health Boost style): weekly nutrition check-ins",
+            "Mental wellness (Counselling Basic): 2x 1:1 therapy",
+            "Recovery (Spa Basic): 2x massages",
+            "Monthly Health360+ review",
+            "Community access"
+          ],
+          "options": []
+        },
+        {
+          "planId": "premium",
+          "tier": "premium",
+          "name": "HEALTH360+ PREMIUM",
+          "description": "Best for transformation goals, high-pressure lifestyles, consistent results.",
+          "priceText": "₦470,000",
+          "priceMin": 470000,
+          "priceMax": 470000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Gym (Elite): comprehensive fitness testing + tracking",
+            "Nutrition (New You style): personalised meal plan + weekly check-ins",
+            "Mental wellness (Counselling Premium): 4x 1:1 therapy",
+            "Recovery (Spa Premium): 4x massage sessions + 1x body scrub",
+            "Skin (Basic Glow): 1 professional facial/month",
+            "Community access"
+          ],
+          "options": []
+        },
+        {
+          "planId": "elite",
+          "tier": "elite",
+          "name": "HEALTH360+ ELITE",
+          "description": "Best for executives, athletes, post-op clients wanting full integration.",
+          "priceText": "₦795,000",
+          "priceMin": 795000,
+          "priceMax": 795000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Gym (Elite): testing + performance tracking + goal reviews",
+            "Nutrition (New You + clinical flexibility): meal plan + therapeutic diets",
+            "Mental wellness (Counselling Elite): 8x 1:1 therapy",
+            "Recovery (Spa Elite): weekly massage + 2 spa treatments",
+            "Skin (Elite Luminance): advanced corrective care",
+            "Community access"
+          ],
+          "options": []
+        }
+      ],
+      "treatments": []
+    },
+    {
+      "id": "corporate",
+      "title": "Corporate / Enterprise Plan",
+      "tagline": "Comprehensive Wellness Solutions for Your Organization",
+      "description": "Takehealth Corporate/Enterprise Plan provides tailored wellness programs for organizations. We help businesses invest in their most valuable asset - their people. Our corporate solutions include fitness facilities, health screenings, nutrition workshops, mental wellness programs, and dedicated support staff.",
+      "image": "/images/services/gym.jpg",
+      "highlights": [
+        "Dedicated Account Manager",
+        "Customized Wellness Programs",
+        "Regular Health Assessments",
+        "Staff Training Sessions",
+        "On-site Facilities",
+        "24/7 Support"
+      ],
+      "plans": [
+        {
+          "planId": "starter",
+          "tier": "basic",
+          "name": "CORPORATE STARTER (20 STAFF)",
+          "description": "Perfect for small teams starting their wellness journey. Ideal for organizations with 20 employees.",
+          "priceText": "₦500,000",
+          "priceMin": 500000,
+          "priceMax": 500000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Wellness program for 20 staff members",
+            "Weekly fitness sessions (group)",
+            "Monthly health screenings",
+            "Nutrition workshops (quarterly)",
+            "Mental wellness awareness",
+            "Dedicated account manager",
+            "Monthly progress reports"
+          ],
+          "options": []
+        },
+        {
+          "planId": "growth",
+          "tier": "premium",
+          "name": "CORPORATE GROWTH (50 STAFF)",
+          "description": "Expanded wellness solution for growing companies. Perfect for organizations with up to 50 employees.",
+          "priceText": "₦1,200,000",
+          "priceMin": 1200000,
+          "priceMax": 1200000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Wellness program for 50 staff members",
+            "On-site gym access",
+            "Monthly individual health assessments",
+            "Monthly nutrition workshops",
+            "Mental wellness program (group sessions)",
+            "Stress management workshops",
+            "Bi-weekly progress reviews",
+            "Priority booking for services"
+          ],
+          "options": []
+        },
+        {
+          "planId": "enterprise",
+          "tier": "elite",
+          "name": "ENTERPRISE (100+ STAFF)",
+          "description": "Full enterprise wellness solution for large organizations. Comprehensive coverage for 100+ employees.",
+          "priceText": "₦2,000,000",
+          "priceMin": 2000000,
+          "priceMax": 2000000,
+          "isFrom": false,
+          "billing": {
+            "unit": "month",
+            "count": 1
+          },
+          "billingText": "Month",
+          "features": [
+            "Wellness program for 100+ staff members",
+            "Dedicated on-site fitness facilities",
+            "Full-time wellness coordinator",
+            "Comprehensive health assessments (monthly)",
+            "Personalized nutrition plans",
+            "Full mental wellness program",
+            "24/7 priority support",
+            "Customized corporate wellness events",
+            "Quarterly executive health summaries",
+            "Family add-on packages available"
+          ],
+          "options": []
+        }
+      ],
+      "treatments": []
+    }
+  ]
+}

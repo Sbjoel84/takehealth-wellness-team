@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
@@ -11,6 +12,8 @@ import dashboardRouter from "./routes/dashboard.js";
 import meRouter from "./routes/me.js";
 import appRouter from "./routes/app.js";
 import appSubmissionsRouter from "./routes/appSubmissions.js";
+import { adminPlanOrders, appPlanOrders } from "./routes/planOrders.js";
+import { publicCatalog } from "./lib/catalog.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -70,9 +73,20 @@ app.use(express.urlencoded({ extended: true }));
 app.get("/", (_req, res) => res.json({ status: "ok", service: "TakeHealth API", version: "1.0.0" }));
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
 
+// Service photos for the mobile app
+app.use(
+  "/images",
+  express.static(fileURLToPath(new URL("../public/images", import.meta.url)), { maxAge: "1d" })
+);
+
 // Routes
 app.use("/api/registrations", registrationsRouter);
 app.use("/api/me", meRouter);
+app.get("/api/services", (_req, res) => {
+  res.set("Cache-Control", "public, max-age=300").json(publicCatalog);
+});
+app.use("/api/app/plan-orders", appPlanOrders); // before /api/app, which would catch it
+app.use("/api/plan-orders", adminPlanOrders);
 app.use("/api/app", appRouter);
 app.use("/api/app-submissions", appSubmissionsRouter);
 app.use("/api/patients", patientsRouter);

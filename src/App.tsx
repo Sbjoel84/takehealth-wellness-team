@@ -30,6 +30,7 @@ import AppointmentList from "./pages/admin/AppointmentList";
 import AddAppointment from "./pages/admin/AddAppointment";
 import RegistrationList from "./pages/admin/RegistrationList";
 import AppSubmissions from "./pages/admin/AppSubmissions";
+import PlanOrders from "./pages/admin/PlanOrders";
 import ServiceProviderManagement from "./pages/admin/ServiceProviderManagement";
 import ClientProgressTracking from "./pages/admin/ClientProgressTracking";
 import CommunicationHub from "./pages/admin/CommunicationHub";
@@ -89,6 +90,7 @@ const App = () => (
             <Route path="clients/add" element={<AddClient />} />
             <Route path="onboarding" element={<RegistrationList />} />
             <Route path="app-inbox" element={<AppSubmissions />} />
+            <Route path="plan-orders" element={<PlanOrders />} />
             <Route path="appointments" element={<AppointmentList />} />
             <Route path="appointments/new" element={<AddAppointment />} />
             <Route path="providers" element={<ServiceProviderManagement />} />
