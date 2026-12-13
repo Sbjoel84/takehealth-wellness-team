@@ -14,6 +14,7 @@ const ForgotPassword = () => {
   const [email, setEmail] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [contactUs, setContactUs] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -29,8 +30,13 @@ const ForgotPassword = () => {
     } catch (err) {
       // Show success even on error to avoid email enumeration
       const isNotFound = err instanceof ApiError && err.status === 404;
+      // The server can't send email yet, so staff set a new password from the Clients page.
+      const noEmail =
+        err instanceof ApiError && (err.data as { code?: string } | null)?.code === "RESET_PASSWORD_DISABLED";
       if (isNotFound) {
         setSubmitted(true);
+      } else if (noEmail) {
+        setContactUs(true);
       } else {
         const message = err instanceof ApiError ? err.message : "Something went wrong. Please try again.";
         toast({ title: "Error", description: message, variant: "destructive" });
@@ -53,7 +59,19 @@ const ForgotPassword = () => {
             <img src="/logo.svg" alt="takehealth Logo" className="h-20 object-contain rounded-xl" />
           </Link>
 
-          {submitted ? (
+          {contactUs ? (
+            <div className="text-center space-y-4">
+              <h1 className="font-serif text-3xl font-bold text-foreground">Contact us to reset it</h1>
+              <p className="text-muted-foreground">
+                Call <a className="text-primary underline" href="tel:+2349135893755">+234 913 589 3755</a> or email{" "}
+                <a className="text-primary underline" href="mailto:info@takehealthglobal.com">info@takehealthglobal.com</a>{" "}
+                from the address you registered with. Our team will set a new password for you.
+              </p>
+              <Button asChild className="w-full mt-4">
+                <Link to="/login">Back to Login</Link>
+              </Button>
+            </div>
+          ) : submitted ? (
             /* Success state */
             <div className="text-center space-y-4">
               <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto">

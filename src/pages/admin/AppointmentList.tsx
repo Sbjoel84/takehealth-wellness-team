@@ -208,7 +208,8 @@ const AppointmentList = () => {
     if (!selectedAppointment) return;
     setActionLoading(selectedAppointment.id);
     try {
-      const scheduledAt = `${rescheduleForm.date}T${rescheduleForm.time}:00`;
+      // Includes the time zone, or the server would save the time an hour late.
+      const scheduledAt = new Date(`${rescheduleForm.date}T${rescheduleForm.time}:00`).toISOString();
       await appointmentService.rescheduleAppointment(selectedAppointment.id, scheduledAt, rescheduleForm.reason);
       setAppointments((prev) =>
         prev.map((a) =>

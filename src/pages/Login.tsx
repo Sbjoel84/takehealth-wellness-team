@@ -51,7 +51,14 @@ const Login = () => {
         error instanceof ApiError
           ? error.message
           : "Invalid email or password";
-      toast({ title: "Login Failed", description: message, variant: "destructive" });
+      const wrongDetails = error instanceof ApiError && error.status === 401;
+      toast({
+        title: "Login Failed",
+        description: wrongDetails
+          ? `${message}. If you have just registered, you can sign in once our team approves your registration.`
+          : message,
+        variant: "destructive",
+      });
     } finally {
       setIsLoading(false);
     }

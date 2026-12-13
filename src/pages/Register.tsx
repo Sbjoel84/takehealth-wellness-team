@@ -11,22 +11,24 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
-import { ApiError, apiRequest } from "@/services/api";
+import { apiRequest } from "@/services/api";
+import { FILE_ACCEPT, fileProblem, fileToBase64 } from "@/lib/files";
 
 const FORMSPREE_URL = import.meta.env.VITE_FORMSPREE_URL as string | undefined;
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, CheckCircle2, CreditCard, Phone, Mail, Copy, Check, Upload, Loader2 } from "lucide-react";
 
-const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
-const RECEIPT_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-
-const fileToBase64 = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
+/** What someone already typed on the Get Started page. */
+export interface RegisterPrefill {
+  fullName: string;
+  email: string;
+  phone: string;
+  dateOfBirth: string;
+  gender: string;
+  address: string;
+  emergencyContact: string;
+  preferredTimes: string;
+}
 
 // ─── Service/Plan catalogue (mirrors Services.tsx) ───────────────────────────
 
@@ -98,6 +100,7 @@ const Register = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const prefill = (useLocation().state as { prefill?: RegisterPrefill } | null)?.prefill;
 
   const urlService   = searchParams.get("service")   || "";
   const urlPlan      = searchParams.get("plan")      || "";
@@ -115,18 +118,17 @@ const Register = () => {
   const receiptInputRef = useRef<HTMLInputElement>(null);
 
   const [formData, setFormData] = useState({
-    fullName:            "",
-    email:               "",
+    fullName:            prefill?.fullName         ?? "",
+    email:               prefill?.email            ?? "",
     password:            "",
-    phone:               "",
-    dateOfBirth:         "",
-    gender:              "",
-    address:             "",
+    phone:               prefill?.phone            ?? "",
+    dateOfBirth:         prefill?.dateOfBirth      ?? "",
+    gender:              prefill?.gender           ?? "",
+    address:             prefill?.address          ?? "",
     maritalStatus:       "",
-    emergencyContact:    "",
+    emergencyContact:    prefill?.emergencyContact ?? "",
     emergencyPhone:      "",
     serviceType:         urlService ? urlService.toUpperCase() : "",
-    currentMedications:  "",
     allergies:           "",
     medicalHistory:      "",
     agreeToTerms:        false,
@@ -187,35 +189,27 @@ const Register = () => {
     };
 
     try {
-      // Save to backend database (primary)
-      try {
-        const res = await apiRequest<{ data?: { id?: string } }>("/api/registrations", "POST", {
-          fullName:         formData.fullName.trim(),
-          email:            formData.email.trim(),
-          phone:            formData.phone.trim(),
-          dateOfBirth:      formData.dateOfBirth      || null,
-          gender:           formData.gender           || null,
-          maritalStatus:    formData.maritalStatus    || null,
-          address:          formData.address          || null,
-          emergencyContact: formData.emergencyContact || null,
-          emergencyPhone:   formData.emergencyPhone   || null,
-          serviceType:      urlTreatment
-                              ? `${SERVICE_LABELS[urlService] || formData.serviceType || urlService} — ${urlTreatment}`
-                              : (formData.serviceType || null),
-          planId:           urlPlan                   || null,
-          allergies:        formData.allergies        || null,
-          medicalHistory:   formData.medicalHistory   || null,
-          // Used to create the client's login account when an admin approves.
-          password:         formData.password,
-        });
-        setRegistrationId(res?.data?.id ?? null);
-      } catch (error) {
-        // Older deployments may still return 409 for a retry. The original
-        // registration can remain in place, so do not strand the client.
-        if (!(error instanceof ApiError && error.status === 409)) {
-          throw error;
-        }
-      }
+      const res = await apiRequest<{ data?: { id?: string } }>("/api/registrations", "POST", {
+        fullName:         formData.fullName.trim(),
+        email:            formData.email.trim(),
+        phone:            formData.phone.trim(),
+        dateOfBirth:      formData.dateOfBirth      || null,
+        gender:           formData.gender           || null,
+        maritalStatus:    formData.maritalStatus    || null,
+        address:          formData.address          || null,
+        emergencyContact: formData.emergencyContact || null,
+        emergencyPhone:   formData.emergencyPhone   || null,
+        serviceType:      urlTreatment
+                            ? `${SERVICE_LABELS[urlService] || formData.serviceType || urlService} — ${urlTreatment}`
+                            : (formData.serviceType || null),
+        planId:           urlPlan                   || null,
+        allergies:        formData.allergies        || null,
+        medicalHistory:   formData.medicalHistory   || null,
+        preferredTimes:   prefill?.preferredTimes   || null,
+        // Used to create the client's login account when an admin approves.
+        password:         formData.password,
+      });
+      setRegistrationId(res?.data?.id ?? null);
 
       // Send to Formspree as email notification (secondary, optional)
       if (FORMSPREE_URL) {
@@ -244,12 +238,9 @@ const Register = () => {
     e.target.value = ""; // allow re-selecting the same file after an error
     if (!file || !registrationId) return;
 
-    if (!RECEIPT_TYPES.includes(file.type)) {
-      toast({ title: "Unsupported file", description: "Please upload a JPG, PNG, WEBP image or a PDF.", variant: "destructive" });
-      return;
-    }
-    if (file.size > RECEIPT_MAX_BYTES) {
-      toast({ title: "File too large", description: "The receipt must be 5 MB or smaller.", variant: "destructive" });
+    const reason = fileProblem(file);
+    if (reason) {
+      toast({ title: "Can't upload this file", description: reason, variant: "destructive" });
       return;
     }
 
@@ -625,7 +616,7 @@ const Register = () => {
                               <input
                                 ref={receiptInputRef}
                                 type="file"
-                                accept="image/jpeg,image/png,image/webp,application/pdf"
+                                accept={FILE_ACCEPT}
                                 className="hidden"
                                 onChange={handleReceiptSelected}
                               />

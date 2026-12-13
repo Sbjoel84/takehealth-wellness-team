@@ -25,6 +25,7 @@ model User {
 
   appSubmissions AppSubmission[]
   planOrders     PlanOrder[]
+  messages       Message[]
 
   @@map("user")
 }
@@ -90,6 +91,7 @@ model ClientRegistration {
   planId           String?
   allergies        String?
   medicalHistory   String?
+  preferredTimes   String?   // days and hours that suit them, in their own words
   status           String    @default("PENDING") // PENDING | APPROVED | REJECTED
   source           String    @default("WEBSITE") // WEBSITE | MOBILE_APP
   // When the person agreed to TakeHealth storing and reviewing their health data.
@@ -141,6 +143,7 @@ model Patient {
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
   appointments          Appointment[]
+  documents             ClientDocument[]
 
   @@map("patient")
 }
@@ -242,6 +245,65 @@ model PlanOrder {
   @@index([userId])
   @@index([status, updatedAt])
   @@map("plan_order")
+}
+
+// ─── Documents ───────────────────────────────────────────────────────────────
+// Files about a client, uploaded by staff or by the client. The bytes are kept in the
+// database because Render's disk is wiped on every deploy.
+
+model ClientDocument {
+  id               String    @id @default(cuid())
+  patientId        String?
+  patient          Patient?  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  title            String
+  type             String    @default("OTHER")
+  fileName         String
+  mimeType         String
+  size             Int
+  data             Bytes
+  uploadedByClient Boolean   @default(false)
+  uploadedById     String?
+  // Staff uploads stay internal unless shared. Clients always see their own uploads.
+  sharedWithClient Boolean   @default(false)
+  verifiedAt       DateTime?
+  verifiedBy       String?
+  createdAt        DateTime  @default(now())
+
+  @@index([patientId, createdAt])
+  @@map("client_document")
+}
+
+// ─── Messages ────────────────────────────────────────────────────────────────
+// Each client has one conversation with the TakeHealth team, identified by their user id.
+
+model Message {
+  id        String    @id @default(cuid())
+  userId    String    // the client
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fromStaff Boolean
+  senderId  String    // who wrote it: the client, or a member of staff
+  content   String    @db.Text
+  readAt    DateTime? // when the other side opened it
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@map("message")
+}
+
+// Sent through the website's contact form by anyone, with or without an account.
+model Enquiry {
+  id        String    @id @default(cuid())
+  name      String
+  email     String
+  phone     String?
+  service   String?
+  message   String    @db.Text
+  handledAt DateTime?
+  handledBy String?
+  createdAt DateTime  @default(now())
+
+  @@index([handledAt, createdAt])
+  @@map("enquiry")
 }
 
 // ─── Client activity feed ────────────────────────────────────────────────────

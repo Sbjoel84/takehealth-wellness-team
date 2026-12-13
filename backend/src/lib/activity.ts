@@ -14,7 +14,9 @@ export type ActivityType =
   | "APPOINTMENT_DECLINED"
   | "SUBMISSION_REVIEWED"
   | "PLAN_ACTIVATED"
-  | "PLAN_DECLINED";
+  | "PLAN_DECLINED"
+  | "DOCUMENT_SHARED"
+  | "DOCUMENT_VERIFIED";
 
 interface LogActivityInput {
   type: ActivityType;

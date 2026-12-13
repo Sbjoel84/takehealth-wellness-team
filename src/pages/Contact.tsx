@@ -8,8 +8,7 @@ import { Label } from "@/components/ui/label";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import contactImage from "@/assets/Spa & Massage.jpeg";
-
-const FORMSPREE_URL = import.meta.env.VITE_FORMSPREE_URL as string | undefined;
+import { enquiryService } from "@/services/enquiryService";
 
 const Contact = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -20,39 +19,22 @@ const Contact = () => {
     setIsSubmitting(true);
 
     const form = e.target as HTMLFormElement;
-    const data = Object.fromEntries(new FormData(form).entries());
+    const data = new FormData(form);
+    const field = (name: string) => String(data.get(name) ?? "").trim();
 
     try {
-      if (FORMSPREE_URL) {
-        const res = await fetch(FORMSPREE_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify(data),
-        });
-
-        if (!res.ok) {
-          const json = await res.json().catch(() => ({}));
-          throw new Error((json as { error?: string }).error || "Submission failed");
-        }
-
-        toast({
-          title: "Message Sent!",
-          description: "Thank you for reaching out. We'll get back to you within 24 hours.",
-        });
-        form.reset();
-      } else {
-        // No Formspree configured — open mailto as fallback
-        const subject = encodeURIComponent(`Contact from ${data.firstName} ${data.lastName}`);
-        const body = encodeURIComponent(
-          `Name: ${data.firstName} ${data.lastName}\nEmail: ${data.email}\nPhone: ${data.phone || "N/A"}\nService: ${data.service || "N/A"}\n\n${data.message}`
-        );
-        window.open(`mailto:hello@takehealthglobal.com?subject=${subject}&body=${body}`);
-        toast({
-          title: "Opening your email client",
-          description: "Your default email app will open with the message pre-filled.",
-        });
-        form.reset();
-      }
+      await enquiryService.send({
+        name: `${field("firstName")} ${field("lastName")}`.trim(),
+        email: field("email"),
+        phone: field("phone"),
+        service: field("service"),
+        message: field("message"),
+      });
+      toast({
+        title: "Message Sent!",
+        description: "Thank you for reaching out. We'll get back to you within 24 hours.",
+      });
+      form.reset();
     } catch (err) {
       toast({
         title: "Failed to send message",

@@ -3,10 +3,14 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { format, formatDistanceToNow, isAfter } from "date-fns";
 import {
-  CalendarClock, CheckCircle2, ClipboardList, MapPin, Stethoscope,
+  CalendarClock, CheckCircle2, ClipboardList, FileText, MapPin, MessageSquare, Stethoscope,
   UserRound, XCircle, CalendarPlus, RefreshCw, Sparkles, Clock,
 } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
+import { MessageThread } from "@/components/MessageThread";
+import { myMessagingService } from "@/services/messagingService";
+import { ChangePassword } from "./ChangePassword";
+import { ClientDocuments } from "./ClientDocuments";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -48,6 +52,8 @@ const ACTIVITY_ICONS: Record<string, typeof CheckCircle2> = {
   APPOINTMENT_RESCHEDULED: RefreshCw,
   APPOINTMENT_CANCELLED: XCircle,
   APPOINTMENT_COMPLETED: CheckCircle2,
+  DOCUMENT_SHARED: FileText,
+  DOCUMENT_VERIFIED: CheckCircle2,
 };
 
 function serviceLabel(serviceType?: string | null) {
@@ -160,7 +166,7 @@ const PortalDashboard = () => {
             ))}
           </div>
         ) : (
-          <div className="grid gap-6 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {/* Membership / profile */}
             <Card className="md:col-span-2">
               <CardHeader className="flex flex-row items-center justify-between space-y-0">
@@ -288,6 +294,27 @@ const PortalDashboard = () => {
                 </Tabs>
               </CardContent>
             </Card>
+
+            <ClientDocuments approved={!!patient} />
+
+            <Card className="md:col-span-2">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <MessageSquare className="w-5 h-5 text-primary" />
+                  Messages with your team
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex h-96 flex-col p-0">
+                <MessageThread
+                  viewer="client"
+                  load={myMessagingService.messages}
+                  send={myMessagingService.send}
+                  emptyText="No messages yet. Ask your wellness team anything. For an emergency, call your local emergency number."
+                />
+              </CardContent>
+            </Card>
+
+            <ChangePassword />
 
             {/* Activity timeline */}
             <Card className="md:col-span-2">

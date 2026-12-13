@@ -1,482 +1,247 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import {
-  Send, Search, Phone, Mail, MessageSquare, User, Clock, CheckCheck,
-  Paperclip, MoreVertical, Stethoscope, Brain, Dumbbell, Sparkles, Salad, Activity,
-  AlertCircle, Loader2,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { useCallback, useEffect, useState } from "react";
+import { AlertCircle, ArrowLeft, Loader2, Mail, MessageSquare, Phone, Search } from "lucide-react";
+import { MessageThread } from "@/components/MessageThread";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { messagingService } from "@/services/messagingService";
-import { ApiError } from "@/services/api";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
+import { ApiError } from "@/services/api";
+import { dashboardService } from "@/services/dashboardService";
+import { enquiryService, type Enquiry } from "@/services/enquiryService";
+import { messagingService, type ChatClient, type Conversation } from "@/services/messagingService";
 
-interface Conversation {
-  id: string;
-  participantId: string;
-  participantName: string;
-  participantRole: string;
-  lastMessage: string;
-  lastMessageTime: string;
-  unreadCount: number;
-  online: boolean;
-}
+const problem = (err: unknown) =>
+  err instanceof ApiError ? err.message : "That didn't work. Please try again.";
+const when = (iso: string) =>
+  new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-interface Message {
-  id: string;
-  senderId: string;
-  senderName: string;
-  content: string;
-  createdAt: string;
-  isOwn: boolean;
-}
-
-const roleIcons: Record<string, React.ElementType> = {
-  Counselling: Brain,
-  "Dental Care": Activity,
-  "Fitness & Gym": Dumbbell,
-  "Skin Care": Sparkles,
-  Rehabilitation: Activity,
-  Nutrition: Salad,
-};
-
-function normalizeConversations(raw: unknown): Conversation[] {
-  const list: unknown[] = Array.isArray(raw)
-    ? raw
-    : Array.isArray((raw as Record<string, unknown>)?.data)
-    ? ((raw as Record<string, unknown>).data as unknown[])
-    : [];
-
-  return list.map((item) => {
-    const c = item as Record<string, unknown>;
-    const participant =
-      (c.participant as Record<string, unknown>) ||
-      ((c.participants as unknown[])?.[0] as Record<string, unknown>) ||
-      {};
-
-    const lastMsg = c.lastMessage;
-    const lastMsgContent =
-      typeof lastMsg === "string"
-        ? lastMsg
-        : typeof (lastMsg as Record<string, unknown>)?.content === "string"
-        ? ((lastMsg as Record<string, unknown>).content as string)
-        : "";
-
-    const lastMsgTime =
-      (c.lastMessageTime as string) ||
-      (c.updatedAt as string) ||
-      (c.createdAt as string) ||
-      "";
-
-    return {
-      id: String(c.id || ""),
-      participantId: String(participant.id || c.participantId || ""),
-      participantName: String(participant.name || c.name || c.participantName || "Unknown"),
-      participantRole: String(participant.role || c.type || c.participantRole || ""),
-      lastMessage: lastMsgContent,
-      lastMessageTime: lastMsgTime
-        ? new Date(lastMsgTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-        : "",
-      unreadCount: Number(c.unreadCount ?? 0),
-      online: Boolean(c.isOnline ?? c.online ?? false),
-    };
-  });
-}
-
-function normalizeMessages(raw: unknown): Message[] {
-  const list: unknown[] = Array.isArray(raw)
-    ? raw
-    : Array.isArray((raw as Record<string, unknown>)?.data)
-    ? ((raw as Record<string, unknown>).data as unknown[])
-    : Array.isArray((raw as Record<string, unknown>)?.messages)
-    ? ((raw as Record<string, unknown>).messages as unknown[])
-    : [];
-
-  return list.map((item) => {
-    const m = item as Record<string, unknown>;
-    const sender = (m.sender as Record<string, unknown>) || {};
-    const senderId = String(m.senderId || sender.id || "");
-    return {
-      id: String(m.id || Math.random()),
-      senderId,
-      senderName: String(sender.name || m.senderName || senderId),
-      content: String(m.content || ""),
-      createdAt: String(m.createdAt || m.timestamp || new Date().toISOString()),
-      isOwn: Boolean(m.isOwn ?? m.isMine ?? false),
-    };
-  });
-}
-
-const CommunicationHub = () => {
-  const { toast } = useToast();
-
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [convsLoading, setConvsLoading] = useState(true);
-  const [convsError, setConvsError] = useState<string | null>(null);
-
-  const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [msgsLoading, setMsgsLoading] = useState(false);
-
-  const [searchQuery, setSearchQuery] = useState("");
-  const [filterRole, setFilterRole] = useState("all");
-  const [newMessage, setNewMessage] = useState("");
-  const [isSending, setIsSending] = useState(false);
-
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  const fetchConversations = useCallback(async () => {
-    setConvsLoading(true);
-    setConvsError(null);
-    try {
-      const res = await messagingService.getConversations();
-      setConversations(normalizeConversations(res));
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.message : "Failed to load conversations";
-      setConvsError(msg);
-    } finally {
-      setConvsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { fetchConversations(); }, [fetchConversations]);
-
-  useEffect(() => {
-    if (!selectedConversation) return;
-    const fetchMessages = async () => {
-      setMsgsLoading(true);
-      try {
-        const res = await messagingService.getMessages(selectedConversation.id);
-        setMessages(normalizeMessages(res));
-      } catch {
-        setMessages([]);
-      } finally {
-        setMsgsLoading(false);
-      }
-    };
-    fetchMessages();
-  }, [selectedConversation?.id]);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
-
-  const handleSendMessage = async () => {
-    const content = newMessage.trim();
-    if (!content || !selectedConversation || isSending) return;
-
-    setIsSending(true);
-    const optimisticMsg: Message = {
-      id: `opt-${Date.now()}`,
-      senderId: "me",
-      senderName: "Admin",
-      content,
-      createdAt: new Date().toISOString(),
-      isOwn: true,
-    };
-    setMessages((prev) => [...prev, optimisticMsg]);
-    setNewMessage("");
-
-    try {
-      const res = await messagingService.sendMessage(selectedConversation.id, content);
-      const sent = res as Record<string, unknown>;
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === optimisticMsg.id
-            ? { ...optimisticMsg, id: String(sent?.id || optimisticMsg.id) }
-            : m
-        )
-      );
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === selectedConversation.id
-            ? { ...c, lastMessage: content, lastMessageTime: "Just now" }
-            : c
-        )
-      );
-    } catch (err) {
-      setMessages((prev) => prev.filter((m) => m.id !== optimisticMsg.id));
-      const msg = err instanceof ApiError ? err.message : "Failed to send message";
-      toast({ title: "Error", description: msg, variant: "destructive" });
-    } finally {
-      setIsSending(false);
-    }
-  };
-
-  const filteredConversations = conversations.filter((conv) => {
-    const matchesSearch = conv.participantName.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesRole = filterRole === "all" || conv.participantRole === filterRole;
-    return matchesSearch && matchesRole;
-  });
-
-  const totalUnread = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
-  const RoleIcon = selectedConversation
-    ? roleIcons[selectedConversation.participantRole] ?? User
-    : User;
+function Thread({ client, onBack, onActivity }: { client: ChatClient; onBack: () => void; onActivity: () => void }) {
+  const load = useCallback(() => messagingService.messages(client.id), [client.id]);
+  const send = useCallback((content: string) => messagingService.send(client.id, content), [client.id]);
 
   return (
-    <div className="h-[calc(100vh-8rem)] flex gap-4">
-      {/* Conversations List */}
-      <Card className="w-80 flex flex-col">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center justify-between">
-            <span>Messages</span>
-            <Badge variant="secondary">{totalUnread} unread</Badge>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex-1 overflow-y-auto p-0">
-          <div className="p-4 pt-0 space-y-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                placeholder="Search conversations..."
-                className="pl-9"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-            <Select value={filterRole} onValueChange={setFilterRole}>
-              <SelectTrigger className="h-8">
-                <SelectValue placeholder="Filter by role" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Roles</SelectItem>
-                <SelectItem value="Counselling">Counselling</SelectItem>
-                <SelectItem value="Dental Care">Dental Care</SelectItem>
-                <SelectItem value="Fitness & Gym">Fitness & Gym</SelectItem>
-                <SelectItem value="Skin Care">Skin Care</SelectItem>
-                <SelectItem value="Rehabilitation">Rehabilitation</SelectItem>
-                <SelectItem value="Nutrition">Nutrition</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+    <>
+      <div className="flex items-center gap-3 border-b p-4">
+        <Button variant="ghost" size="icon" className="md:hidden" aria-label="Back to conversations" onClick={onBack}>
+          <ArrowLeft className="h-4 w-4" />
+        </Button>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{client.name}</p>
+          <p className="truncate text-sm text-muted-foreground">
+            {client.patient ? client.email : "Registration not approved yet"}
+          </p>
+        </div>
+        {client.patient?.phone && (
+          <Button variant="outline" size="icon" asChild>
+            <a href={`tel:${client.patient.phone}`} aria-label={`Call ${client.name}`}><Phone className="h-4 w-4" /></a>
+          </Button>
+        )}
+        <Button variant="outline" size="icon" asChild>
+          <a href={`mailto:${client.email}`} aria-label={`Email ${client.name}`}><Mail className="h-4 w-4" /></a>
+        </Button>
+      </div>
+      <MessageThread viewer="staff" load={load} send={send} onActivity={onActivity} emptyText="No messages yet. Write the first one." />
+    </>
+  );
+}
 
-          {convsLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-            </div>
-          ) : convsError ? (
-            <div className="px-4 pb-4">
-              <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription className="text-xs">{convsError}</AlertDescription>
-              </Alert>
-            </div>
-          ) : filteredConversations.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground text-sm px-4">
-              {conversations.length === 0 ? "No conversations yet" : "No results match your search"}
-            </div>
-          ) : (
-            <div className="divide-y">
-              {filteredConversations.map((conv) => {
-                const Icon = roleIcons[conv.participantRole] ?? User;
-                return (
-                  <button
-                    key={conv.id}
-                    onClick={() => setSelectedConversation(conv)}
-                    className={`w-full p-4 text-left hover:bg-muted/50 transition-colors ${
-                      selectedConversation?.id === conv.id ? "bg-muted" : ""
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="relative">
-                        <Avatar>
-                          <AvatarFallback className="bg-primary/10 text-primary">
-                            {conv.participantName.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)}
-                          </AvatarFallback>
-                        </Avatar>
-                        {conv.online && (
-                          <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 border-2 border-background rounded-full" />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <p className="font-medium truncate">{conv.participantName}</p>
-                          <span className="text-xs text-muted-foreground">{conv.lastMessageTime}</span>
-                        </div>
-                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <Icon className="w-3 h-3" />
-                          <span>{conv.participantRole}</span>
-                        </div>
-                        <p className="text-sm text-muted-foreground truncate mt-1">{conv.lastMessage}</p>
-                      </div>
-                      {conv.unreadCount > 0 && (
-                        <Badge variant="default" className="ml-2">{conv.unreadCount}</Badge>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+function Conversations() {
+  const [conversations, setConversations] = useState<Conversation[] | null>(null);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<ChatClient | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const term = search.trim();
+
+  const load = useCallback(async () => {
+    const { data } = await messagingService.conversations(term);
+    setError(null);
+    return data;
+  }, [term]);
+
+  useEffect(() => {
+    let current = true;
+    const refresh = () =>
+      load()
+        .then((data) => current && setConversations(data))
+        .catch((err) => current && setError(problem(err)));
+    // Wait for a pause in typing before searching.
+    const first = setTimeout(refresh, term ? 300 : 0);
+    const timer = setInterval(() => !document.hidden && refresh(), 30_000);
+    return () => {
+      current = false;
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [load, term]);
+
+  // Opening a conversation marks it as read, so update the list as well.
+  const onActivity = useCallback(() => {
+    load().then(setConversations).catch(() => undefined);
+  }, [load]);
+
+  return (
+    <div className="grid h-[calc(100vh-15rem)] min-h-[420px] gap-4 md:grid-cols-[20rem_1fr]">
+      <Card className={`min-h-0 flex-col overflow-hidden ${selected ? "hidden md:flex" : "flex"}`}>
+        <div className="relative border-b p-3">
+          <Search className="absolute left-6 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input aria-label="Find a client" className="pl-9" placeholder="Find a client to write to" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {error && <p role="alert" className="p-4 text-sm text-destructive">{error}</p>}
+          {!conversations && !error && <Loader2 className="mx-auto mt-8 h-6 w-6 animate-spin text-muted-foreground" />}
+          {conversations?.length === 0 && (
+            <p className="p-6 text-center text-sm text-muted-foreground">
+              {term ? "No client with a login matches." : "No messages yet. Search for a client to write to them."}
+            </p>
           )}
-        </CardContent>
+          <ul className="divide-y">
+            {conversations?.map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelected(c)}
+                  className={`w-full p-4 text-left transition-colors hover:bg-muted/50 ${selected?.id === c.id ? "bg-muted" : ""}`}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className={`truncate ${c.unread ? "font-bold" : "font-medium"}`}>{c.name}</span>
+                    {c.unread > 0 && <Badge aria-label={`${c.unread} unread`}>{c.unread}</Badge>}
+                  </span>
+                  <span className="mt-0.5 block truncate text-sm text-muted-foreground">
+                    {c.lastMessage ? `${c.lastMessage.fromStaff ? "You: " : ""}${c.lastMessage.content}` : c.email}
+                  </span>
+                  {c.lastMessage && <span className="text-xs text-muted-foreground">{when(c.lastMessage.createdAt)}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       </Card>
 
-      {/* Chat Area */}
-      <Card className="flex-1 flex flex-col overflow-hidden">
-        {selectedConversation ? (
-          <>
-            <CardHeader className="border-b shrink-0">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Avatar>
-                    <AvatarFallback className="bg-primary/10 text-primary">
-                      {selectedConversation.participantName.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div>
-                    <p className="font-semibold">{selectedConversation.participantName}</p>
-                    <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                      <RoleIcon className="w-4 h-4" />
-                      <span>{selectedConversation.participantRole}</span>
-                      <span className="mx-1">•</span>
-                      <span>{selectedConversation.online ? "Online" : "Offline"}</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button variant="outline" size="icon"><Phone className="w-4 h-4" /></Button>
-                  <Button variant="outline" size="icon"><Mail className="w-4 h-4" /></Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" size="icon"><MoreVertical className="w-4 h-4" /></Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem>View Provider Profile</DropdownMenuItem>
-                      <DropdownMenuItem>View Client History</DropdownMenuItem>
-                      <DropdownMenuItem>Schedule Meeting</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </div>
-            </CardHeader>
-
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
-              {msgsLoading ? (
-                <div className="flex items-center justify-center h-full">
-                  <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-                </div>
-              ) : messages.length === 0 ? (
-                <div className="flex items-center justify-center h-full text-muted-foreground">
-                  <div className="text-center">
-                    <MessageSquare className="w-10 h-10 mx-auto mb-2 opacity-20" />
-                    <p className="text-sm">No messages yet. Say hello!</p>
-                  </div>
-                </div>
-              ) : (
-                messages.map((msg) => (
-                  <div key={msg.id} className={`flex ${msg.isOwn ? "justify-end" : "justify-start"}`}>
-                    <div
-                      className={`max-w-[70%] rounded-lg p-3 ${
-                        msg.isOwn ? "bg-primary text-primary-foreground" : "bg-muted"
-                      }`}
-                    >
-                      <p className="text-sm">{msg.content}</p>
-                      <div
-                        className={`flex items-center justify-end gap-1 mt-1 text-xs ${
-                          msg.isOwn ? "text-primary-foreground/70" : "text-muted-foreground"
-                        }`}
-                      >
-                        <span>{new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-                        {msg.isOwn && <CheckCheck className="w-3 h-3" />}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-              <div ref={messagesEndRef} />
-            </div>
-
-            <div className="border-t p-4 shrink-0">
-              <div className="flex items-end gap-2">
-                <Button variant="outline" size="icon" className="shrink-0">
-                  <Paperclip className="w-4 h-4" />
-                </Button>
-                <div className="flex-1">
-                  <Textarea
-                    placeholder="Type your message..."
-                    value={newMessage}
-                    onChange={(e) => setNewMessage(e.target.value)}
-                    className="min-h-[60px] resize-none"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        handleSendMessage();
-                      }
-                    }}
-                  />
-                </div>
-                <Button
-                  size="icon"
-                  className="shrink-0"
-                  onClick={handleSendMessage}
-                  disabled={isSending || !newMessage.trim()}
-                >
-                  {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                </Button>
-              </div>
-            </div>
-          </>
+      <Card className={`min-h-0 flex-col overflow-hidden ${selected ? "flex" : "hidden md:flex"}`}>
+        {selected ? (
+          <Thread key={selected.id} client={selected} onBack={() => setSelected(null)} onActivity={onActivity} />
         ) : (
-          <div className="flex-1 flex items-center justify-center text-muted-foreground">
-            <div className="text-center">
-              <MessageSquare className="w-12 h-12 mx-auto mb-4 opacity-20" />
-              <p>Select a conversation to start messaging</p>
-            </div>
+          <div className="m-auto text-center text-muted-foreground">
+            <MessageSquare className="mx-auto mb-3 h-10 w-10 opacity-30" />
+            Choose a conversation
           </div>
         )}
       </Card>
+    </div>
+  );
+}
 
-      {/* Provider Info Sidebar */}
-      {selectedConversation && (
-        <Card className="w-72">
-          <CardHeader>
-            <CardTitle className="text-lg">Provider Info</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="text-center">
-              <Avatar className="w-20 h-20 mx-auto">
-                <AvatarFallback className="bg-primary/10 text-primary text-xl">
-                  {selectedConversation.participantName.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)}
-                </AvatarFallback>
-              </Avatar>
-              <p className="font-semibold mt-3">{selectedConversation.participantName}</p>
-              <Badge variant="outline" className="mt-1">{selectedConversation.participantRole}</Badge>
-            </div>
+function Enquiries({ onChange }: { onChange: () => void }) {
+  const { toast } = useToast();
+  const [status, setStatus] = useState("open");
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<{ data: Enquiry[]; meta: { totalPages: number } } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-            <div className="space-y-3 pt-4 border-t">
-              <div className="flex items-center gap-2 text-sm">
-                <Clock className="w-4 h-4 text-muted-foreground" />
-                <span>{selectedConversation.online ? "Online now" : "Offline"}</span>
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      setResult(await enquiryService.list({ page, status }));
+    } catch (err) {
+      setError(problem(err));
+    }
+  }, [page, status]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const setHandled = async (enquiry: Enquiry) => {
+    try {
+      await enquiryService.setHandled(enquiry.id, !enquiry.handledAt);
+      toast({ title: enquiry.handledAt ? "Moved back to open" : "Marked as answered" });
+      load();
+      onChange();
+    } catch (err) {
+      toast({ title: problem(err), variant: "destructive" });
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <select
+        aria-label="Show"
+        className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+        value={status}
+        onChange={(e) => {
+          setPage(1);
+          setStatus(e.target.value);
+        }}
+      >
+        <option value="open">To answer</option>
+        <option value="handled">Answered</option>
+        <option value="all">All</option>
+      </select>
+      {error && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {!result && !error && <Loader2 className="mx-auto mt-8 h-6 w-6 animate-spin text-muted-foreground" />}
+      {result?.data.length === 0 && <p className="py-8 text-center text-muted-foreground">No enquiries here.</p>}
+      {result?.data.map((e) => (
+        <Card key={e.id}>
+          <CardContent className="space-y-3 pt-6">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="font-semibold">{e.name}</p>
+                <p className="text-sm text-muted-foreground">
+                  <a className="underline" href={`mailto:${e.email}`}>{e.email}</a>
+                  {e.phone && <> · <a className="underline" href={`tel:${e.phone}`}>{e.phone}</a></>}
+                  {" · "}{when(e.createdAt)}
+                </p>
               </div>
+              {e.service && <Badge variant="outline">{e.service}</Badge>}
             </div>
-
-            <div className="space-y-3 pt-4 border-t">
-              <p className="text-sm font-medium">Quick Actions</p>
-              <Button variant="outline" className="w-full justify-start" size="sm">
-                <Mail className="w-4 h-4 mr-2" />Send Email
-              </Button>
-              <Button variant="outline" className="w-full justify-start" size="sm">
-                <Phone className="w-4 h-4 mr-2" />Call Provider
-              </Button>
-              <Button variant="outline" className="w-full justify-start" size="sm">
-                <Stethoscope className="w-4 h-4 mr-2" />View Profile
-              </Button>
-            </div>
+            <p className="whitespace-pre-wrap break-words text-sm">{e.message}</p>
+            <Button size="sm" variant="outline" onClick={() => setHandled(e)}>
+              {e.handledAt ? "Move back to open" : "Mark as answered"}
+            </Button>
           </CardContent>
         </Card>
+      ))}
+      {result && result.meta.totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3">
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+          <span className="text-sm text-muted-foreground">Page {page} of {result.meta.totalPages}</span>
+          <Button variant="outline" size="sm" disabled={page >= result.meta.totalPages} onClick={() => setPage(page + 1)}>Next</Button>
+        </div>
       )}
     </div>
+  );
+}
+
+const CommunicationHub = () => {
+  const [open, setOpen] = useState(0);
+  const count = useCallback(() => {
+    dashboardService.getCounts().then((c) => setOpen(c.enquiries)).catch(() => undefined);
+  }, []);
+  useEffect(count, [count]);
+
+  return (
+  <div className="space-y-4 p-6 lg:p-8">
+    <div>
+      <h1 className="font-serif text-2xl font-bold lg:text-3xl">Messages</h1>
+      <p className="mt-1 text-muted-foreground">Talk to clients, and answer people who wrote through the contact page.</p>
+    </div>
+    <Tabs defaultValue="clients">
+      <TabsList>
+        <TabsTrigger value="clients">Clients</TabsTrigger>
+        <TabsTrigger value="website">Website enquiries{open > 0 && ` (${open})`}</TabsTrigger>
+      </TabsList>
+      <TabsContent value="clients"><Conversations /></TabsContent>
+      <TabsContent value="website"><Enquiries onChange={count} /></TabsContent>
+    </Tabs>
+  </div>
   );
 };
 

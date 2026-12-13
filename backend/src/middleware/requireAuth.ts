@@ -19,8 +19,10 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
     }
     req.user = session.user as Request["user"];
     next();
-  } catch {
-    res.status(401).json({ message: "Unauthorized" });
+  } catch (err) {
+    // Not a 401: the website would sign the person out over a brief database problem.
+    console.error("Session check failed:", (err as Error).message);
+    res.status(503).json({ message: "The service is briefly unavailable. Please try again." });
   }
 };
 
@@ -38,7 +40,9 @@ export const requireAdmin = async (req: Request, res: Response, next: NextFuncti
     }
     req.user = session.user as Request["user"];
     next();
-  } catch {
-    res.status(401).json({ message: "Unauthorized" });
+  } catch (err) {
+    // Not a 401: the website would sign the person out over a brief database problem.
+    console.error("Session check failed:", (err as Error).message);
+    res.status(503).json({ message: "The service is briefly unavailable. Please try again." });
   }
 };

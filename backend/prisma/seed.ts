@@ -1,29 +1,14 @@
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
-import { auth } from "../src/auth.js";
+import { setUpAdmin } from "../src/lib/accounts.js";
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log("Seeding database...");
 
-  const adminEmail = process.env.ADMIN_EMAIL || "admin@takehealthglobal.com";
-  const adminPassword = process.env.ADMIN_PASSWORD || "TakeHealth@Admin2024";
-
-  const existing = await prisma.user.findUnique({ where: { email: adminEmail } });
-
-  if (!existing) {
-    await auth.api.signUpEmail({
-      body: { name: "TakeHealth Admin", email: adminEmail, password: adminPassword },
-    });
-    await prisma.user.update({
-      where: { email: adminEmail },
-      data: { role: "ADMIN", emailVerified: true },
-    });
-    console.log(`Admin created: ${adminEmail}`);
-  } else {
-    console.log("Admin already exists, skipping.");
-  }
+  // Uses ADMIN_EMAIL and ADMIN_PASSWORD. The server does the same when it starts.
+  await setUpAdmin();
 
   const providers = [
     { name: "Lagos Fitness Centre", type: "GYM", specialty: "Fitness & Strength", location: "Victoria Island, Lagos", status: "ACTIVE" },

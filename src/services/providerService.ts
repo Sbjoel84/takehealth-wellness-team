@@ -35,11 +35,11 @@ export const providerService = {
   },
 
   async activateProvider(id: string) {
-    return apiRequest(`/api/health-service-providers/${id}/activate`, "PATCH");
+    return apiRequest(`/api/health-service-providers/${id}`, "PATCH", { status: "ACTIVE" });
   },
 
   async deactivateProvider(id: string) {
-    return apiRequest(`/api/health-service-providers/${id}/deactivate`, "PATCH");
+    return apiRequest(`/api/health-service-providers/${id}`, "PATCH", { status: "INACTIVE" });
   },
 };
 

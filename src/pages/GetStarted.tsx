@@ -6,14 +6,14 @@ import { FileText, CheckCircle, ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/components/ui/use-toast";
+import type { RegisterPrefill } from "./Register";
 import heroImage from "@/assets/takehealth homepage.png";
 
-// Service data with plans
+// Keep the prices the same as in Services.tsx and Register.tsx: people pay what they see here.
 const servicesData: Record<string, { title: string; plans: Array<{ id: string; name: string; price: string; period: string; description: string }> }> = {
   gym: {
     title: "Gym Services",
@@ -42,33 +42,33 @@ const servicesData: Record<string, { title: string; plans: Array<{ id: string; n
   dental: {
     title: "Dental Care",
     plans: [
-      { id: "dental-basic", name: "BASIC DENTAL CARE", price: "₦50,000", period: "/ Month", description: "Check-ups + basic cleaning" },
-      { id: "dental-premium", name: "PREMIUM DENTAL CARE", price: "₦100,000", period: "/ Month", description: "Comprehensive care + cosmetic treatments" },
-      { id: "dental-elite", name: "ELITE DENTAL CARE", price: "₦200,000", period: "/ Month", description: "Full service + priority appointments" },
+      { id: "dental-basic", name: "BASIC DENTAL PLAN", price: "₦120,000", period: "/ Year", description: "Ideal for individuals seeking routine care" },
+      { id: "dental-premium", name: "PREMIUM DENTAL PLAN", price: "₦250,000", period: "/ Year", description: "For individuals and families prioritising consistent care" },
+      { id: "dental-elite", name: "ELITE DENTAL PLAN", price: "₦600,000", period: "/ Year", description: "Comprehensive dental wellness and cosmetic support" },
     ],
   },
   elite: {
     title: "Elite Sport Care",
     plans: [
-      { id: "elite-basic", name: "BASIC ELITE", price: "₦75,000", period: "/ Month", description: "Basic athletic training + support" },
-      { id: "elite-premium", name: "PREMIUM ELITE", price: "₦150,000", period: "/ Month", description: "Advanced training + nutrition + recovery" },
-      { id: "elite-elite", name: "ELITE PERFORMANCE", price: "₦300,000", period: "/ Month", description: "Full athlete program + physiotherapy" },
+      { id: "elite-basic", name: "ELITE BASIC", price: "₦55,000", period: "/ Month", description: "Foundational performance support for emerging athletes" },
+      { id: "elite-premium", name: "ELITE PREMIUM", price: "₦110,000", period: "/ Month", description: "Comprehensive performance package" },
+      { id: "elite-elite", name: "ELITE ELITE", price: "₦195,000", period: "/ Month", description: "Maximum performance support for serious athletes" },
     ],
   },
   rehab: {
     title: "Rehabilitative Care",
     plans: [
-      { id: "rehab-basic", name: "BASIC REHAB", price: "₦60,000", period: "/ Month", description: "2 sessions per month" },
-      { id: "rehab-premium", name: "PREMIUM REHAB", price: "₦120,000", period: "/ Month", description: "4 sessions + progress tracking" },
-      { id: "rehab-elite", name: "ELITE REHAB", price: "₦200,000", period: "/ Month", description: "Unlimited sessions + comprehensive therapy" },
+      { id: "rehab-basic", name: "BASIC REHAB", price: "₦380,000", period: "/ 1 Month", description: "Essential rehabilitation support" },
+      { id: "rehab-premium", name: "PREMIUM REHAB", price: "₦420,000", period: "/ 2 Months", description: "Enhanced recovery with progress tracking" },
+      { id: "rehab-elite", name: "ELITE REHAB", price: "₦540,000", period: "/ 3 Months", description: "Comprehensive daily rehabilitation" },
     ],
   },
   nutrition: {
     title: "Nutritional Care",
     plans: [
-      { id: "nutr-basic", name: "BASIC NUTRITION", price: "₦40,000", period: "/ Month", description: "Monthly consultation + meal plan" },
-      { id: "nutr-premium", name: "PREMIUM NUTRITION", price: "₦80,000", period: "/ Month", description: "Bi-weekly consultations + custom plans" },
-      { id: "nutr-elite", name: "ELITE NUTRITION", price: "₦150,000", period: "/ Month", description: "Weekly consultations + full support" },
+      { id: "nutr-basic", name: "FIT START BUNDLE", price: "From ₦50,000", period: "", description: "Ideal for beginners starting their wellness journey" },
+      { id: "nutr-premium", name: "HEALTH BOOST BUNDLE", price: "From ₦120,000", period: "", description: "For consistency, accountability, and steady progress" },
+      { id: "nutr-elite", name: "NEW YOU BUNDLE", price: "From ₦150,000", period: "", description: "Total lifestyle reset with personalised nutrition support" },
     ],
   },
   counselling: {
@@ -143,25 +143,27 @@ const GetStarted = () => {
 
   const { toast } = useToast();
   const navigate = useNavigate();
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
     if (!formData.fullName || !formData.email || !formData.phone) {
       toast({ title: "Please fill in your name, email and phone number", variant: "destructive" });
       return;
     }
-    setIsSubmitting(true);
-    // GetStarted collects plan/service interest but no password.
-    // Hand off to /register with pre-filled query params so the user
-    // can complete their account creation there.
-    navigate(
-      `/register?service=${encodeURIComponent(selectedService)}` +
-        `&plan=${encodeURIComponent(selectedPlan)}` +
-        `&name=${encodeURIComponent(formData.fullName)}` +
-        `&email=${encodeURIComponent(formData.email)}` +
-        `&phone=${encodeURIComponent(formData.phone)}`
-    );
-    setIsSubmitting(false);
+    // The registration page asks for a password and consent, then saves everything. The
+    // answers travel in memory, because a web address would leave them in browser history.
+    const prefill: RegisterPrefill = {
+      fullName: formData.fullName,
+      email: formData.email,
+      phone: formData.phone,
+      dateOfBirth: formData.dob,
+      gender: formData.gender,
+      address: formData.address,
+      emergencyContact: formData.emergencyContact,
+      preferredTimes: [formData.preferredDays, formData.preferredTime].filter(Boolean).join(", "),
+    };
+    // Plans are called "gym-basic" here and "basic" there.
+    const plan = selectedPlan.split("-").pop() ?? "";
+    navigate(`/register?${new URLSearchParams({ service: selectedService, plan })}`, { state: { prefill } });
   };
 
   const selectedServiceData = selectedService ? servicesData[selectedService] : null;
@@ -445,26 +447,14 @@ const GetStarted = () => {
                             </div>
                           </div>
                         </div>
-                        <div className="flex items-center space-x-2">
-                          <Checkbox id="terms" />
-                          <Label htmlFor="terms" className="cursor-pointer">I agree to the terms and conditions</Label>
-                        </div>
                       </CardContent>
                     </Card>
                     <div className="flex justify-between mt-6">
                       <Button variant="outline" onClick={handlePrevStep}>
                         <ArrowLeft className="mr-2 w-4 h-4" /> Back
                       </Button>
-                      <Button onClick={handleSubmit} disabled={isSubmitting} className="bg-green-600 hover:bg-green-700">
-                        {isSubmitting ? (
-                          <>
-                            <span className="animate-spin mr-2">⏳</span> Submitting...
-                          </>
-                        ) : (
-                          <>
-                            Submit Registration <CheckCircle className="ml-2 w-4 h-4" />
-                          </>
-                        )}
+                      <Button onClick={handleSubmit} className="bg-green-600 hover:bg-green-700">
+                        Continue to registration <ArrowRight className="ml-2 w-4 h-4" />
                       </Button>
                     </div>
                   </motion.div>

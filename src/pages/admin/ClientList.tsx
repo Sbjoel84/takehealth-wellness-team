@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Plus, Search, Filter, MoreVertical, Eye, Edit, Trash2,
   FileText, Phone, Calendar, ChevronLeft, ChevronRight, AlertCircle, Stethoscope,
+  KeyRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +45,11 @@ interface Client {
   assignedProviderId: string;
   assignedProviderName: string;
   createdAt: string;
+  email: string;
+  address: string;
+  serviceType: string;
+  planId: string;
+  hasLogin: boolean;
 }
 
 const genderLabels: Record<string, string> = {
@@ -70,6 +76,34 @@ const ClientList = () => {
   const [editClient, setEditClient] = useState<Client | null>(null);
   const [editForm, setEditForm] = useState(EMPTY_EDIT);
   const [isEditOpen, setIsEditOpen] = useState(false);
+
+  const navigate = useNavigate();
+  const [detailsClient, setDetailsClient] = useState<Client | null>(null);
+
+  // New-password state
+  const [passwordClient, setPasswordClient] = useState<Client | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+
+  const submitPassword = async () => {
+    if (!passwordClient) return;
+    setActionLoading(passwordClient.id);
+    try {
+      await clientService.setPassword(passwordClient.id, newPassword);
+      toast({
+        title: "New password set",
+        description: `Give it to ${passwordClient.fullName} yourself. They have been signed out everywhere.`,
+      });
+      setPasswordClient(null);
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "Failed to set the password";
+      toast({ title: "Error", description: message, variant: "destructive" });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const linkTo = (path: string, client: Client) =>
+    navigate(`${path}?${new URLSearchParams({ client: client.id, name: client.fullName })}`);
 
   // Delete state
   const [deleteClient, setDeleteClient] = useState<Client | null>(null);
@@ -137,7 +171,7 @@ const ClientList = () => {
           phone: p.phone || "—",
           gender: p.gender || "NOT_SPECIFIED",
           maritalStatus: p.maritalStatus || "NOT_SPECIFIED",
-          dateOfBirth: p.dateOfBirth || "",
+          dateOfBirth: (p.dateOfBirth || "").slice(0, 10), // the date box needs YYYY-MM-DD
           allergies: Array.isArray(p.allergies) ? (p.allergies as unknown as string[]).join(", ") : "",
           medicalHistory: p.medicalHistory || "",
           emergencyContactName: p.emergencyContactName || "",
@@ -146,6 +180,11 @@ const ClientList = () => {
           assignedProviderName:
             (p.assignedProvider as unknown as { name?: string } | null)?.name || "",
           createdAt: p.createdAt ? new Date(p.createdAt).toLocaleDateString() : "—",
+          email: p.email || "",
+          address: p.address || "",
+          serviceType: p.serviceType || "",
+          planId: p.planId || "",
+          hasLogin: !!p.userId,
         }));
 
         setClients(transformed);
@@ -189,14 +228,15 @@ const ClientList = () => {
       const payload: Partial<PatientPayload> = {
         firstName: editForm.firstName.trim(),
         lastName: editForm.lastName.trim(),
-        phone: editForm.phone.trim() || undefined,
-        dateOfBirth: editForm.dateOfBirth || undefined,
-        gender: (editForm.gender as PatientPayload["gender"]) || undefined,
-        maritalStatus: editForm.maritalStatus || undefined,
+        // Empty values are sent too, so that clearing a box really clears it.
+        phone: editForm.phone.trim(),
+        dateOfBirth: editForm.dateOfBirth,
+        gender: editForm.gender,
+        maritalStatus: editForm.maritalStatus,
         allergies: editForm.allergies ? editForm.allergies.split(",").map((a) => a.trim()).filter(Boolean) : [],
-        medicalHistory: editForm.medicalHistory || undefined,
-        emergencyContactName: editForm.emergencyContactName || undefined,
-        emergencyContactPhone: editForm.emergencyContactPhone || undefined,
+        medicalHistory: editForm.medicalHistory,
+        emergencyContactName: editForm.emergencyContactName,
+        emergencyContactPhone: editForm.emergencyContactPhone,
       };
       await clientService.updateClient(editClient.id, payload);
       setClients((prev) =>
@@ -236,10 +276,10 @@ const ClientList = () => {
       await clientService.deleteClient(deleteClient.id);
       setClients((prev) => prev.filter((c) => c.id !== deleteClient.id));
       setTotal((t) => t - 1);
-      toast({ title: "Client deactivated" });
+      toast({ title: "Client deleted" });
       setIsDeleteOpen(false);
     } catch (error) {
-      const message = error instanceof ApiError ? error.message : "Failed to deactivate client";
+      const message = error instanceof ApiError ? error.message : "Failed to delete client";
       toast({ title: "Error", description: message, variant: "destructive" });
     } finally {
       setActionLoading(null);
@@ -344,7 +384,7 @@ const ClientList = () => {
                           <DropdownMenuContent align="end">
                             <DropdownMenuLabel>Actions</DropdownMenuLabel>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setDetailsClient(client)}>
                               <Eye className="w-4 h-4 mr-2" />
                               View Details
                             </DropdownMenuItem>
@@ -356,21 +396,27 @@ const ClientList = () => {
                               <Stethoscope className="w-4 h-4 mr-2" />
                               Assign Instructor
                             </DropdownMenuItem>
-                            <DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => linkTo("/admin/documents", client)}>
                               <FileText className="w-4 h-4 mr-2" />
                               View Documents
                             </DropdownMenuItem>
-                            <DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => linkTo("/admin/appointments/new", client)}>
                               <Calendar className="w-4 h-4 mr-2" />
                               Schedule Appointment
                             </DropdownMenuItem>
+                            {client.hasLogin && (
+                              <DropdownMenuItem onClick={() => { setNewPassword(""); setPasswordClient(client); }}>
+                                <KeyRound className="w-4 h-4 mr-2" />
+                                Set New Password
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
                               className="text-destructive"
                               onClick={() => { setDeleteClient(client); setIsDeleteOpen(true); }}
                             >
                               <Trash2 className="w-4 h-4 mr-2" />
-                              Deactivate
+                              Delete
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -482,13 +528,13 @@ const ClientList = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Deactivate Confirmation Dialog */}
+      {/* Delete Confirmation Dialog */}
       <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Deactivate Client</DialogTitle>
+            <DialogTitle>Delete Client</DialogTitle>
             <DialogDescription>
-              This will remove {deleteClient?.fullName} from the system. This action cannot be undone.
+              This permanently deletes {deleteClient?.fullName} with all their appointments and documents. This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
           {deleteClient && (
@@ -503,7 +549,64 @@ const ClientList = () => {
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsDeleteOpen(false)}>Cancel</Button>
             <Button variant="destructive" onClick={submitDelete} disabled={actionLoading !== null}>
-              {actionLoading ? "Deactivating..." : "Deactivate"}
+              {actionLoading ? "Deleting..." : "Delete permanently"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Details Dialog */}
+      <Dialog open={!!detailsClient} onOpenChange={(open) => !open && setDetailsClient(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{detailsClient?.fullName}</DialogTitle>
+            <DialogDescription>
+              {detailsClient?.hasLogin ? "Can sign in to the website and app" : "Has no login yet"}
+            </DialogDescription>
+          </DialogHeader>
+          {detailsClient && (
+            <dl className="grid grid-cols-2 gap-4 text-sm">
+              {[
+                ["Email", detailsClient.email],
+                ["Phone", detailsClient.phone],
+                ["Service", detailsClient.serviceType],
+                ["Plan", detailsClient.planId],
+                ["Date of birth", detailsClient.dateOfBirth],
+                ["Gender", genderLabels[detailsClient.gender] || detailsClient.gender],
+                ["Address", detailsClient.address],
+                ["Instructor", detailsClient.assignedProviderName],
+                ["Emergency contact", detailsClient.emergencyContactName],
+                ["Emergency phone", detailsClient.emergencyContactPhone],
+                ["Allergies", detailsClient.allergies],
+                ["Medical history", detailsClient.medicalHistory],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="break-words font-medium">{value || "—"}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* New Password Dialog */}
+      <Dialog open={!!passwordClient} onOpenChange={(open) => !open && setPasswordClient(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Set a new password</DialogTitle>
+            <DialogDescription>
+              For {passwordClient?.fullName}. First make sure it's really them asking. They can change it on their dashboard after signing in.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="new-password">New password (at least 8 characters)</Label>
+            <Input id="new-password" autoComplete="off" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPasswordClient(null)}>Cancel</Button>
+            <Button onClick={submitPassword} disabled={newPassword.length < 8 || actionLoading !== null}>
+              Set password
             </Button>
           </DialogFooter>
         </DialogContent>

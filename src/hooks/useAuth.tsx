@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
 import { User, LoginCredentials, RegisterData, isAdminRole } from "@/services/types";
 import { authService } from "@/services/authService";
 
@@ -22,6 +22,8 @@ interface AuthProviderProps {
 export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Set once someone signs in or out, so a slower check of the old session is ignored.
+  const sessionChanged = useRef(false);
 
   useEffect(() => {
     // Restore session from localStorage on mount.
@@ -29,11 +31,25 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const storedAuth = authService.getStoredAuth();
     if (storedAuth.user) {
       setUser(storedAuth.user as User);
+      // The saved copy can be out of date (signed out elsewhere, role changed), so ask
+      // the server too. This happens in the background because it may be waking up.
+      authService
+        .getCurrentUser()
+        .then((current) => {
+          if (sessionChanged.current) return;
+          if (current) authService.storeAuthData({ user: current });
+          else authService.clearStoredAuth();
+          setUser(current as unknown as User | null);
+        })
+        .catch(() => {
+          // Offline or server down: keep the saved user. The server still guards all data.
+        });
     }
     setIsLoading(false);
   }, []);
 
   const login = async (credentials: LoginCredentials) => {
+    sessionChanged.current = true;
     setIsLoading(true);
     try {
       const response = await authService.login(credentials);
@@ -56,11 +72,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
   };
 
   const logout = async () => {
+    sessionChanged.current = true;
     setIsLoading(true);
     try {
       await authService.logout();
-      setUser(null);
     } finally {
+      setUser(null);
       setIsLoading(false);
     }
   };

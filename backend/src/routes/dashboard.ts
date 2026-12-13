@@ -6,11 +6,32 @@ const router = Router();
 // Other people's records. Clients read their own through /api/me and /api/app.
 router.use(requireAdmin);
 
-router.get("/overview", async (_req: Request, res: Response): Promise<void> => {
+// How much is waiting for staff in each part of the admin area, for the menu badges.
+router.get("/counts", async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const [registrations, appSubmissions, planOrders, messages, enquiries, documents] = await Promise.all([
+      prisma.clientRegistration.count({ where: { status: "PENDING" } }),
+      prisma.appSubmission.count({ where: { status: "NEW" } }),
+      prisma.planOrder.count({ where: { status: "PAYMENT_SUBMITTED" } }),
+      prisma.message.count({ where: { fromStaff: false, readAt: null } }),
+      prisma.enquiry.count({ where: { handledAt: null } }),
+      prisma.clientDocument.count({ where: { uploadedByClient: true, verifiedAt: null } }),
+    ]);
+    res.json({ registrations, appSubmissions, planOrders, messages, enquiries, documents });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+router.get("/overview", async (req: Request, res: Response): Promise<void> => {
   try {
     const now = new Date();
-    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    const sixtyDaysAgo = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
+    // "New" figures cover the chosen period and are compared with the one before it.
+    const from = new Date(String(req.query.from ?? ""));
+    const periodStart =
+      !isNaN(from.getTime()) && from < now ? from : new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const previousStart = new Date(2 * periodStart.getTime() - now.getTime());
 
     const [
       totalUsers,
@@ -34,17 +55,17 @@ router.get("/overview", async (_req: Request, res: Response): Promise<void> => {
     ] = await Promise.all([
       prisma.user.count(),
       prisma.patient.count(),
-      prisma.patient.count({ where: { createdAt: { gte: thirtyDaysAgo } } }),
-      prisma.patient.count({ where: { createdAt: { gte: sixtyDaysAgo, lt: thirtyDaysAgo } } }),
+      prisma.patient.count({ where: { createdAt: { gte: periodStart } } }),
+      prisma.patient.count({ where: { createdAt: { gte: previousStart, lt: periodStart } } }),
       prisma.healthServiceProvider.count(),
       prisma.healthServiceProvider.count({ where: { status: "ACTIVE" } }),
       prisma.healthServiceProvider.count({ where: { status: "PENDING" } }),
       prisma.appointment.count(),
-      prisma.appointment.count({ where: { createdAt: { gte: thirtyDaysAgo } } }),
-      prisma.appointment.count({ where: { createdAt: { gte: sixtyDaysAgo, lt: thirtyDaysAgo } } }),
+      prisma.appointment.count({ where: { createdAt: { gte: periodStart } } }),
+      prisma.appointment.count({ where: { createdAt: { gte: previousStart, lt: periodStart } } }),
       prisma.appointment.count({ where: { status: "CONFIRMED" } }),
       prisma.appointment.count({ where: { status: "COMPLETED" } }),
-      prisma.appointment.count({ where: { status: "COMPLETED", updatedAt: { gte: sixtyDaysAgo, lt: thirtyDaysAgo } } }),
+      prisma.appointment.count({ where: { status: "COMPLETED", updatedAt: { gte: previousStart, lt: periodStart } } }),
       prisma.appointment.count({ where: { status: "CANCELLED" } }),
       prisma.appointment.count({ where: { status: "PENDING" } }),
       prisma.appointment.count({ where: { status: "NO_SHOW" } }),
@@ -64,7 +85,7 @@ router.get("/overview", async (_req: Request, res: Response): Promise<void> => {
       pendingRegistrations,
       newAppSubmissions,
       overview: {
-        window: { from: thirtyDaysAgo.toISOString(), to: now.toISOString() },
+        window: { from: periodStart.toISOString(), to: now.toISOString() },
         users: { total: totalUsers, active: totalUsers, new: newPatients, newDelta: delta(newPatients, prevPeriodPatients) },
         patients: { total: totalPatients, new: newPatients, newDelta: delta(newPatients, prevPeriodPatients) },
         providers: { total: totalProviders, active: activeProviders, pendingVerification: pendingProviders },

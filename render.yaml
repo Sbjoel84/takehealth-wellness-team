@@ -30,8 +30,8 @@ services:
       # The public URL of this service, used by better-auth.
       - key: BETTER_AUTH_URL
         value: https://takehealth-wellness-team-backend.onrender.com
-      # The exact origin of the deployed frontend, no trailing slash, for CORS.
-      # e.g. https://take-health-wellness.vercel.app
+      # Extra website addresses allowed to use this API, separated by commas.
+      # The live site is already allowed in backend/src/lib/origins.ts.
       - key: FRONTEND_URL
         sync: false
       # Postgres connection string. Set this manually in the dashboard, or
@@ -40,6 +40,12 @@ services:
         sync: false
       # Generate with: openssl rand -base64 32
       - key: BETTER_AUTH_SECRET
+        sync: false
+      # Creates the admin login at start-up, or resets it when either value changes.
+      # At least 12 characters. Remove ADMIN_PASSWORD once you have signed in.
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
         sync: false
 
 # To let Render create and manage the database, uncomment this block and change

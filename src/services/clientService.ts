@@ -38,6 +38,10 @@ export const clientService = {
     return apiRequest(`/api/patients/${id}/assign-provider`, "PATCH", { providerId });
   },
 
+  async setPassword(id: string, password: string) {
+    return apiRequest(`/api/patients/${id}/password`, "POST", { password });
+  },
+
   async deleteClient(id: string) {
     return apiRequest(`/api/patients/${id}`, "DELETE");
   },

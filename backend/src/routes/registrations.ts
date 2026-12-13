@@ -1,8 +1,11 @@
 import { Router, Request, Response } from "express";
 import { prisma } from "../db.js";
-import { auth } from "../auth.js";
 import { requireAdmin } from "../middleware/requireAuth.js";
 import { logActivity } from "../lib/activity.js";
+import {
+  createAccount, ensureHashed, hashPassword, verifyPassword, MAX_PASSWORD, MIN_PASSWORD,
+} from "../lib/accounts.js";
+import { publicFormLimit } from "../lib/rateLimit.js";
 import { readReceipt, sendReceipt } from "../lib/receipts.js";
 
 const router = Router();
@@ -12,18 +15,18 @@ const registrationListSelect = {
   id: true, fullName: true, email: true, phone: true, dateOfBirth: true,
   gender: true, maritalStatus: true, address: true, emergencyContact: true,
   emergencyPhone: true, serviceType: true, planId: true, allergies: true,
-  medicalHistory: true, status: true, adminNotes: true, reviewedAt: true,
+  medicalHistory: true, preferredTimes: true, status: true, adminNotes: true, reviewedAt: true,
   reviewedBy: true, patientId: true, receiptMimeType: true, receiptFileName: true,
   receiptUploadedAt: true, source: true, createdAt: true, updatedAt: true,
 } as const;
 
 // Public — anyone can submit a registration intake
-router.post("/", async (req: Request, res: Response): Promise<void> => {
+router.post("/", publicFormLimit(), async (req: Request, res: Response): Promise<void> => {
   try {
     const {
       fullName, email, phone, dateOfBirth, gender, maritalStatus,
       address, emergencyContact, emergencyPhone, serviceType, planId,
-      allergies, medicalHistory, password,
+      allergies, medicalHistory, preferredTimes, password,
     } = req.body;
 
     if (!fullName || !email || !phone) {
@@ -37,8 +40,8 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    if (password != null && String(password).length < 8) {
-      res.status(400).json({ success: false, message: "Password must be at least 8 characters" });
+    if (password != null && (String(password).length < MIN_PASSWORD || String(password).length > MAX_PASSWORD)) {
+      res.status(400).json({ success: false, message: `Password must be ${MIN_PASSWORD} to ${MAX_PASSWORD} characters` });
       return;
     }
 
@@ -52,6 +55,21 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
     if (existing?.status === "APPROVED" || existingUser) {
       res.status(409).json({ success: false, message: "This email is already registered and approved" });
       return;
+    }
+
+    // Only the person who sent a pending registration may change it. Otherwise anyone who
+    // knows the email could replace the details and choose the password.
+    if (existing?.status === "PENDING" && existing.password) {
+      const samePerson =
+        password != null &&
+        (await verifyPassword({ hash: await ensureHashed(existing.password), password: String(password) }));
+      if (!samePerson) {
+        res.status(409).json({
+          success: false,
+          message: "This email already has a registration waiting for review. Use the same password to update it, or contact us for help.",
+        });
+        return;
+      }
     }
 
     const registrationData = {
@@ -68,7 +86,8 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
       planId: planId || null,
       allergies: allergies || null,
       medicalHistory: medicalHistory || null,
-      password: password ? String(password) : null,
+      preferredTimes: preferredTimes ? String(preferredTimes).slice(0, 300) : null,
+      password: password ? await hashPassword(String(password)) : null,
       status: "PENDING",
     };
 
@@ -118,7 +137,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
 // Public — the client uploads a proof-of-payment receipt for their own pending
 // registration. The registration id (an unguessable cuid) is only returned to
 // the person who submitted the form.
-router.post("/:id/receipt", async (req: Request, res: Response): Promise<void> => {
+router.post("/:id/receipt", publicFormLimit(), async (req: Request, res: Response): Promise<void> => {
   try {
     const result = readReceipt(req.body);
     if (!result.receipt) {
@@ -216,8 +235,9 @@ router.post("/:id/approve", requireAdmin, async (req: Request, res: Response): P
     let user = await prisma.user.findUnique({ where: { email: reg.email } });
 
     // People who signed up in the mobile app already have a login with their own password.
-    const password: string | undefined = reg.password || req.body.password || undefined;
-    if (!user && (!password || password.length < 8)) {
+    const temporary = typeof req.body.password === "string" ? req.body.password : "";
+    const temporaryOk = temporary.length >= MIN_PASSWORD && temporary.length <= MAX_PASSWORD;
+    if (!user && !reg.password && !temporaryOk) {
       res.status(400).json({
         message: "No password on file for this registration. Provide a temporary `password` (min 8 chars) to create the account.",
       });
@@ -227,23 +247,26 @@ router.post("/:id/approve", requireAdmin, async (req: Request, res: Response): P
     // ── 1. Ensure a login account exists ────────────────────────────────────
     if (!user) {
       try {
-        await auth.api.signUpEmail({ body: { name: reg.fullName, email: reg.email, password: password! } });
+        user = await createAccount({
+          name: reg.fullName,
+          email: reg.email,
+          passwordHash: await ensureHashed(reg.password || temporary),
+        });
       } catch (signUpErr) {
         // Treat "already exists" as recoverable; anything else is fatal.
         user = await prisma.user.findUnique({ where: { email: reg.email } });
         if (!user) {
-          console.error("signUpEmail failed:", signUpErr);
+          console.error("Creating the login failed:", signUpErr);
           res.status(502).json({ message: "Could not create the login account. Please try again." });
           return;
         }
       }
-      user = user || (await prisma.user.findUnique({ where: { email: reg.email } }));
     }
-    if (!user) { res.status(500).json({ message: "Account creation did not complete" }); return; }
 
     await prisma.user.update({
       where: { id: user.id },
-      data: { role: "CLIENT", emailVerified: true },
+      // The role is left alone: new logins are clients already, and an admin must stay one.
+      data: { emailVerified: true },
     });
 
     // ── 2. Create (or reuse) the Patient record ─────────────────────────────
@@ -309,9 +332,17 @@ router.post("/:id/reject", requireAdmin, async (req: Request, res: Response): Pr
     const reg = await prisma.clientRegistration.findUnique({ where: { id: req.params.id } });
     if (!reg) { res.status(404).json({ message: "Registration not found" }); return; }
 
+    if (reg.status !== "PENDING") { res.status(409).json({ message: "Registration already processed" }); return; }
+
     const data = await prisma.clientRegistration.update({
       where: { id: reg.id },
-      data: { status: "REJECTED", reviewedAt: new Date(), reviewedBy: req.user?.id, adminNotes: req.body.notes || null },
+      data: {
+        status: "REJECTED",
+        reviewedAt: new Date(),
+        reviewedBy: req.user?.id,
+        adminNotes: req.body.notes || null,
+        password: null,
+      },
       select: registrationListSelect,
     });
     res.json({ success: true, data });

@@ -28,6 +28,7 @@ interface Registration {
   emergencyPhone: string | null;
   allergies: string | null;
   medicalHistory: string | null;
+  preferredTimes: string | null;
   reviewedAt: string | null;
   source?: "WEBSITE" | "MOBILE_APP";
   receiptUploadedAt: string | null;
@@ -306,6 +307,7 @@ const RegistrationList = () => {
                   ["Emergency phone", selected.emergencyPhone || "—"],
                   ["Allergies", selected.allergies || "—"],
                   ["Medical history", selected.medicalHistory || "—"],
+                  ["Preferred days and times", selected.preferredTimes || "—"],
                 ].map(([label, value]) => (
                   <div key={label}>
                     <p className="text-muted-foreground">{label}</p>

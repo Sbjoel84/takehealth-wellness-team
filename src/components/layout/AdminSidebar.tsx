@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -21,6 +21,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { authService } from "@/services/authService";
+import { useAuth } from "@/hooks/useAuth";
+import { dashboardService, type WaitingCounts } from "@/services/dashboardService";
 
 interface SidebarProps {
   open: boolean;
@@ -41,10 +43,35 @@ const menuItems = [
   { path: "/admin/settings", icon: Settings, label: "Settings" },
 ];
 
+// What is waiting for staff on each page.
+const waiting = (path: string, counts: WaitingCounts) => {
+  switch (path) {
+    case "/admin/onboarding": return counts.registrations;
+    case "/admin/app-inbox": return counts.appSubmissions;
+    case "/admin/plan-orders": return counts.planOrders;
+    case "/admin/communications": return counts.messages + counts.enquiries;
+    case "/admin/documents": return counts.documents;
+    default: return 0;
+  }
+};
+
 const AdminSidebar = ({ open, setOpen }: SidebarProps) => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { logout } = useAuth();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [counts, setCounts] = useState<WaitingCounts | null>(null);
+
+  // Refreshed on every page change and each minute. The badges are a convenience, so a
+  // failed refresh just keeps the old numbers.
+  useEffect(() => {
+    const refresh = () => {
+      if (!document.hidden) dashboardService.getCounts().then(setCounts).catch(() => undefined);
+    };
+    refresh();
+    const timer = setInterval(refresh, 60_000);
+    return () => clearInterval(timer);
+  }, [location.pathname]);
 
   // Read stored user for display
   const storedUser = authService.getStoredUser<{ name?: string; email?: string }>();
@@ -64,11 +91,9 @@ const AdminSidebar = ({ open, setOpen }: SidebarProps) => {
 
   const handleLogout = async () => {
     try {
-      await authService.logout();
+      await logout();
     } catch {
-      // Ensure local session is always cleared even if server call fails
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
+      // This browser is signed out even if the server can't be reached.
     } finally {
       navigate("/login");
     }
@@ -124,6 +149,14 @@ const AdminSidebar = ({ open, setOpen }: SidebarProps) => {
             >
               <item.icon className="w-5 h-5" />
               <span className="font-medium">{item.label}</span>
+              {counts && waiting(item.path, counts) > 0 && (
+                <span
+                  className="ml-auto rounded-full bg-primary-foreground px-2 py-0.5 text-xs font-semibold text-primary"
+                  aria-label={`${waiting(item.path, counts)} waiting`}
+                >
+                  {waiting(item.path, counts)}
+                </span>
+              )}
             </Link>
           ))}
         </nav>

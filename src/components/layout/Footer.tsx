@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
 import { Facebook, Instagram, Twitter, Mail, Phone, MapPin } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { NewsletterForm } from "./NewsletterForm";
 
 const footerLinks = {
   services: [
@@ -43,14 +42,7 @@ export function Footer() {
                 Get wellness tips, exclusive offers, and updates delivered to your inbox.
               </p>
             </div>
-            <div className="flex w-full md:w-auto gap-2">
-              <Input
-                type="email"
-                placeholder="Enter your email"
-                className="bg-white/10 border-white/30 text-white placeholder:text-white/50 w-full md:w-72"
-              />
-              <Button variant="secondary">Subscribe</Button>
-            </div>
+            <NewsletterForm />
           </div>
         </div>
       </div>

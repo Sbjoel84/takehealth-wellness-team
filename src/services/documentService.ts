@@ -1,56 +1,78 @@
 import { apiRequest } from "./api";
+import { downloadFile, fileToBase64, openFile } from "@/lib/files";
 
-// Document endpoints are not yet available in the backend API.
-// This service is structured and ready — swap the placeholder paths
-// with real endpoints once they are deployed.
+export const DOCUMENT_TYPES: Record<string, string> = {
+  MEDICAL_RECORD: "Medical record",
+  LAB_RESULT: "Lab result",
+  PRESCRIPTION: "Prescription",
+  ID_VERIFICATION: "ID verification",
+  INSURANCE_DOC: "Insurance document",
+  CONSENT_FORM: "Consent form",
+  PHOTO: "Photo",
+  OTHER: "Other",
+};
 
+export interface ClientDocument {
+  id: string;
+  patientId: string | null;
+  title: string;
+  type: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  uploadedByClient: boolean;
+  sharedWithClient: boolean;
+  verifiedAt: string | null;
+  createdAt: string;
+  patient?: { id: string; firstName: string; lastName: string; email: string | null } | null;
+}
+
+export interface DocumentPage {
+  data: ClientDocument[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
+  totals: { all: number; pending: number; verified: number; medical: number };
+}
+
+interface Upload {
+  title: string;
+  type: string;
+  file: File;
+}
+
+const uploadBody = async ({ file, ...rest }: Upload) => ({
+  ...rest,
+  fileName: file.name,
+  mimeType: file.type,
+  data: await fileToBase64(file),
+});
+
+const files = (base: string) => ({
+  open: (doc: ClientDocument) => openFile(`${base}/${doc.id}/file`),
+  download: (doc: ClientDocument) => downloadFile(`${base}/${doc.id}/file`, doc.fileName),
+  remove: (id: string) => apiRequest(`${base}/${id}`, "DELETE"),
+});
+
+/** For staff: every client's documents. */
 export const documentService = {
-  async getDocuments(params?: { page?: number; limit?: number; patientId?: string }) {
+  ...files("/api/documents"),
+  list(params: { page: number; patientId?: string; type?: string; status?: string; search?: string }) {
     const q = new URLSearchParams();
-    if (params?.page)      q.set("page",      String(params.page));
-    if (params?.limit)     q.set("limit",     String(params.limit));
-    if (params?.patientId) q.set("patientId", params.patientId);
-    return apiRequest(`/api/documents?${q}`);
+    for (const [key, value] of Object.entries(params)) if (value) q.set(key, String(value));
+    return apiRequest<DocumentPage>(`/api/documents?${q}`);
   },
-
-  async getDocumentById(id: string) {
-    return apiRequest(`/api/documents/${id}`);
+  async upload(upload: Upload & { patientId: string | null; sharedWithClient: boolean }) {
+    return apiRequest<ClientDocument>("/api/documents", "POST", await uploadBody(upload));
   },
+  update: (id: string, change: { verified?: boolean; sharedWithClient?: boolean }) =>
+    apiRequest<ClientDocument>(`/api/documents/${id}`, "PATCH", change),
+};
 
-  async uploadDocument(data: {
-    patientId: string;
-    title: string;
-    type: string;
-    file: File;
-  }) {
-    const form = new FormData();
-    form.append("patientId", data.patientId);
-    form.append("title", data.title);
-    form.append("type", data.type);
-    form.append("file", data.file);
-
-    // FormData upload — bypass JSON headers in apiRequest
-    const token = localStorage.getItem("token");
-    const BASE_URL =
-      (import.meta.env.VITE_API_URL as string | undefined) ||
-      (import.meta.env.DEV ? "" : "https://takehealth-wellness-team-backend.onrender.com");
-
-    const res = await fetch(`${BASE_URL}/api/documents`, {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: form,
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error((err as { message?: string }).message || "Upload failed");
-    }
-
-    return res.json();
-  },
-
-  async deleteDocument(id: string) {
-    return apiRequest(`/api/documents/${id}`, "DELETE");
+/** For a signed-in client: their own documents. */
+export const myDocumentService = {
+  ...files("/api/me/documents"),
+  list: () => apiRequest<{ data: ClientDocument[] }>("/api/me/documents"),
+  async upload(upload: Upload) {
+    return apiRequest<ClientDocument>("/api/me/documents", "POST", await uploadBody(upload));
   },
 };
 

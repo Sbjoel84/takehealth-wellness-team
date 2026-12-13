@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ClientPicker } from "@/components/admin/ClientPicker";
 import { ArrowLeft, Save, Calendar, Clock, User, Stethoscope, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,12 +12,10 @@ import {
 } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { appointmentService } from "@/services/appointmentService";
-import { clientService } from "@/services/clientService";
 import { providerService } from "@/services/providerService";
 import { apiRequest, ApiError } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 
-interface PatientOption  { id: string; label: string; }
 interface ProviderOption { id: string; label: string; type: string; }
 interface ServiceOption  { id: string; label: string; }
 
@@ -51,11 +50,13 @@ const AddAppointment = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  const [form, setForm]               = useState<FormState>(EMPTY_FORM);
+  // The Clients page links here with one client chosen.
+  const [params] = useSearchParams();
+  const [form, setForm]               = useState<FormState>({ ...EMPTY_FORM, patientId: params.get("client") ?? "" });
+  const [clientName, setClientName]   = useState(params.get("name") ?? "");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading]     = useState(false);
 
-  const [patients,  setPatients]  = useState<PatientOption[]>([]);
   const [providers, setProviders] = useState<ProviderOption[]>([]);
   const [services,  setServices]  = useState<ServiceOption[]>([]);
   const [dropdownsLoading, setDropdownsLoading] = useState(true);
@@ -65,17 +66,7 @@ const AddAppointment = () => {
     const load = async () => {
       setDropdownsLoading(true);
       try {
-        const [patientsRes, providersRes] = await Promise.all([
-          clientService.getClients({ page: 1, limit: 100 }),
-          providerService.getProviders({ limit: 100 }),
-        ]);
-
-        setPatients(
-          (patientsRes.data || []).map((p: Record<string, string>) => ({
-            id: p.id,
-            label: `${p.firstName} ${p.lastName}${p.phone ? ` — ${p.phone}` : ""}`,
-          }))
-        );
+        const providersRes = await providerService.getProviders({ limit: 100, status: "ACTIVE" });
 
         setProviders(
           (providersRes.data || []).map((p: Record<string, string>) => ({
@@ -105,7 +96,7 @@ const AddAppointment = () => {
           // /api/services not available — serviceId will be omitted from the request
         }
       } catch (error) {
-        const msg = error instanceof ApiError ? error.message : "Failed to load patients or providers";
+        const msg = error instanceof ApiError ? error.message : "Failed to load providers";
         setDropdownError(msg);
       } finally {
         setDropdownsLoading(false);
@@ -130,7 +121,8 @@ const AddAppointment = () => {
 
     setIsLoading(true);
     try {
-      const scheduledAt = `${form.date}T${form.time}:00`;
+      // Includes the time zone, or the server would save the time an hour late.
+      const scheduledAt = new Date(`${form.date}T${form.time}:00`).toISOString();
       await appointmentService.createAppointment({
         patientId:  form.patientId,
         providerId: form.providerId,
@@ -199,17 +191,15 @@ const AddAppointment = () => {
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Patient <span className="text-destructive">*</span></Label>
-                <Select value={form.patientId} onValueChange={(v) => set("patientId", v)} disabled={dropdownsLoading}>
-                  <SelectTrigger className={fieldErrors.patientId ? "border-destructive" : ""}>
-                    <SelectValue placeholder={dropdownsLoading ? "Loading patients…" : "Select patient"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {patients.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label htmlFor="appointment-client">Client <span className="text-destructive">*</span></Label>
+                <ClientPicker
+                  id="appointment-client"
+                  value={form.patientId ? { id: form.patientId, name: clientName || "Selected client" } : null}
+                  onChange={(client) => {
+                    set("patientId", client?.id ?? "");
+                    setClientName(client?.name ?? "");
+                  }}
+                />
                 <FieldError name="patientId" />
               </div>
 
@@ -227,6 +217,12 @@ const AddAppointment = () => {
                     ))}
                   </SelectContent>
                 </Select>
+                {!dropdownsLoading && !dropdownError && providers.length === 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    There are no active providers.{" "}
+                    <Link to="/admin/providers" className="text-primary underline">Add or activate one</Link> first.
+                  </p>
+                )}
                 <FieldError name="providerId" />
               </div>
 

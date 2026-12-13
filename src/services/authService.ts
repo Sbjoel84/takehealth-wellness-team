@@ -24,13 +24,18 @@ export const authService = {
   },
 
   async logout() {
-    await apiRequest("/api/auth/sign-out", "POST");
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+    try {
+      await apiRequest("/api/auth/sign-out", "POST");
+    } finally {
+      // Sign this browser out even when the server can't be reached.
+      this.clearStoredAuth();
+    }
   },
 
+  /** The signed-in user according to the server, or null when the session has ended. */
   async getCurrentUser() {
-    return apiRequest("/api/auth/get-session");
+    const session = await apiRequest<{ user: Record<string, unknown> } | null>("/api/auth/get-session");
+    return session?.user ?? null;
   },
 
   async changePassword(data: { currentPassword: string; newPassword: string }) {

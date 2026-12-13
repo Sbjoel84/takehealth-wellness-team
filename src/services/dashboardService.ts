@@ -1,6 +1,18 @@
 import { apiRequest } from "./api";
 
+/** How much is waiting for staff in each part of the admin area. */
+export interface WaitingCounts {
+  registrations: number;
+  appSubmissions: number;
+  planOrders: number;
+  messages: number;
+  enquiries: number;
+  documents: number;
+}
+
 export const dashboardService = {
+  getCounts: () => apiRequest<WaitingCounts>("/api/dashboard/counts"),
+
   async getOverview(params?: { from?: string; to?: string }) {
     const q = new URLSearchParams();
     if (params?.from) q.set("from", params.from);
