@@ -24,7 +24,7 @@ The application is currently configured to use **mock services** for all data op
 To connect a real backend API:
 
 1. Set `VITE_USE_MOCK=false` in your `.env` file
-2. Update `VITE_API_URL` to point to your backend URL
+2. Set the backend address in `src/services/api.ts` (live) or `VITE_BACKEND_PROXY` (local)
 3. Implement the API calls in each service file (replace the mock implementations)
 
 ---
@@ -120,7 +120,7 @@ async login(credentials: LoginCredentials): Promise<AuthResponse> {
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `VITE_USE_MOCK` | Enable mock services | `true` |
-| `VITE_API_URL` | Backend API URL | `http://localhost:3000/api/v1` |
+| `VITE_BACKEND_PROXY` | Backend used by the local dev server | the live backend |
 
 ---
 
