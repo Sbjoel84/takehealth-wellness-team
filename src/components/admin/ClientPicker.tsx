@@ -40,7 +40,7 @@ export function ClientPicker({
     const timer = setTimeout(() => {
       clientService
         .getClients({ limit: 8, search: term })
-        .then((res) => current && setResults((res as { data: Found[] }).data))
+        .then((res) => current && setResults(res.data))
         .catch(() => current && setFailed(true));
     }, 300);
     return () => {

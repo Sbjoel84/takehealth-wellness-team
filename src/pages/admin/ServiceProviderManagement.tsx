@@ -98,7 +98,7 @@ const ServiceProviderManagement = () => {
         limit: itemsPerPage,
         status: statusFilter !== "all" ? statusFilter : undefined,
       });
-      const list: ApiProvider[] = response.data || response || [];
+      const list: ApiProvider[] = response.data || [];
       const filtered = searchQuery
         ? list.filter(
             (p) =>

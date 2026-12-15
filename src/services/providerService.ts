@@ -1,4 +1,5 @@
 import { apiRequest } from "./api";
+import type { PaginatedResponse, Provider } from "@/lib/api-client";
 
 export interface ProviderPayload {
   name: string;
@@ -15,7 +16,7 @@ export const providerService = {
     if (params?.page)   q.set("page",   String(params.page));
     if (params?.limit)  q.set("limit",  String(params.limit));
     if (params?.status) q.set("status", params.status);
-    return apiRequest(`/api/health-service-providers?${q}`);
+    return apiRequest<PaginatedResponse<Provider>>(`/api/health-service-providers?${q}`);
   },
 
   async getProviderById(id: string) {

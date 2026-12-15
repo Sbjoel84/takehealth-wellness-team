@@ -46,15 +46,22 @@ export interface Patient {
   userId?: string;
   firstName: string;
   lastName: string;
-  dateOfBirth: string;
+  email: string | null;
+  dateOfBirth: string | null;
   gender: 'MALE' | 'FEMALE' | 'OTHER' | 'NOT_SPECIFIED';
   maritalStatus: 'SINGLE' | 'MARRIED' | 'DIVORCED' | 'WIDOWED' | 'NOT_SPECIFIED';
-  phone?: string;
+  phone: string | null;
   bloodType?: string;
   allergies: string[];
   medicalHistory?: string;
   emergencyContactName?: string;
   emergencyContactPhone?: string;
+  address?: string | null;
+  serviceType?: string | null;
+  planId?: string | null;
+  status: string;
+  assignedProviderId?: string | null;
+  assignedProvider?: { id: string; name: string; type: string } | null;
   createdAt: string;
   updatedAt: string;
 }

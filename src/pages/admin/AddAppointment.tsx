@@ -69,7 +69,7 @@ const AddAppointment = () => {
         const providersRes = await providerService.getProviders({ limit: 100, status: "ACTIVE" });
 
         setProviders(
-          (providersRes.data || []).map((p: Record<string, string>) => ({
+          (providersRes.data || []).map((p) => ({
             id: p.id,
             label: p.name,
             type: p.type || "",

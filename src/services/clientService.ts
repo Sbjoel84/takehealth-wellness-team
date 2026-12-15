@@ -1,4 +1,5 @@
 import { apiRequest } from "./api";
+import type { PaginatedResponse, Patient } from "@/lib/api-client";
 
 export interface PatientPayload {
   firstName: string;
@@ -19,7 +20,7 @@ export const clientService = {
     if (params?.page)   q.set("page",   String(params.page));
     if (params?.limit)  q.set("limit",  String(params.limit));
     if (params?.search) q.set("search", params.search);
-    return apiRequest(`/api/patients?${q}`);
+    return apiRequest<PaginatedResponse<Patient>>(`/api/patients?${q}`);
   },
 
   async getClientById(id: string) {

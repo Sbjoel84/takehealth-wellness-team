@@ -63,7 +63,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const register = async (data: RegisterData) => {
     setIsLoading(true);
     try {
-      const response = await authService.register(data);
+      const response = await authService.register({
+        name: `${data.firstName} ${data.lastName}`.trim(),
+        email: data.email,
+        password: data.password,
+      });
       authService.storeAuthData(response);
       setUser((response.user as unknown) as User);
     } finally {

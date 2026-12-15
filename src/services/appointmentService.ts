@@ -1,4 +1,5 @@
 import { apiRequest } from "./api";
+import type { Appointment, PaginatedResponse } from "@/lib/api-client";
 
 export const appointmentService = {
   async getAppointments(params?: {
@@ -14,7 +15,7 @@ export const appointmentService = {
     if (params?.status) q.set("status", params.status);
     if (params?.from)   q.set("from",   params.from);
     if (params?.to)     q.set("to",     params.to);
-    return apiRequest(`/api/appointments?${q}`);
+    return apiRequest<PaginatedResponse<Appointment>>(`/api/appointments?${q}`);
   },
 
   async getAppointmentById(id: string) {

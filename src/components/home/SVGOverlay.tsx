@@ -14,7 +14,7 @@ export function SVGOverlay({ mousePosition }: SVGOverlayProps) {
         transition: {
           duration: 4,
           repeat: Infinity,
-          ease: "easeInOut",
+          ease: "easeInOut" as const,
         },
       },
     }),
@@ -28,7 +28,7 @@ export function SVGOverlay({ mousePosition }: SVGOverlayProps) {
         transition: {
           duration: 6,
           repeat: Infinity,
-          ease: "easeInOut",
+          ease: "easeInOut" as const,
         },
       },
     }),
@@ -42,7 +42,7 @@ export function SVGOverlay({ mousePosition }: SVGOverlayProps) {
         transition: {
           duration: 3,
           repeat: Infinity,
-          ease: "easeInOut",
+          ease: "easeInOut" as const,
         },
       },
     }),
@@ -56,7 +56,7 @@ export function SVGOverlay({ mousePosition }: SVGOverlayProps) {
         transition: {
           duration: 20,
           repeat: Infinity,
-          ease: "linear",
+          ease: "linear" as const,
         },
       },
     }),
@@ -71,7 +71,7 @@ export function SVGOverlay({ mousePosition }: SVGOverlayProps) {
         transition: {
           duration: 3,
           repeat: Infinity,
-          ease: "easeInOut",
+          ease: "easeInOut" as const,
         },
       },
     }),
@@ -86,7 +86,7 @@ export function SVGOverlay({ mousePosition }: SVGOverlayProps) {
         transition: {
           duration: 4,
           repeat: Infinity,
-          ease: "easeInOut",
+          ease: "easeInOut" as const,
         },
       },
     }),

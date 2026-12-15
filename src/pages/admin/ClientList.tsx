@@ -163,7 +163,7 @@ const ClientList = () => {
           search: searchQuery || undefined,
         });
 
-        const transformed: Client[] = (response.data || []).map((p: Record<string, string>) => ({
+        const transformed: Client[] = (response.data || []).map((p) => ({
           id: p.id,
           fullName: `${p.firstName} ${p.lastName}`.trim(),
           firstName: p.firstName || "",
@@ -172,13 +172,12 @@ const ClientList = () => {
           gender: p.gender || "NOT_SPECIFIED",
           maritalStatus: p.maritalStatus || "NOT_SPECIFIED",
           dateOfBirth: (p.dateOfBirth || "").slice(0, 10), // the date box needs YYYY-MM-DD
-          allergies: Array.isArray(p.allergies) ? (p.allergies as unknown as string[]).join(", ") : "",
+          allergies: (p.allergies || []).join(", "),
           medicalHistory: p.medicalHistory || "",
           emergencyContactName: p.emergencyContactName || "",
           emergencyContactPhone: p.emergencyContactPhone || "",
           assignedProviderId: p.assignedProviderId || "",
-          assignedProviderName:
-            (p.assignedProvider as unknown as { name?: string } | null)?.name || "",
+          assignedProviderName: p.assignedProvider?.name || "",
           createdAt: p.createdAt ? new Date(p.createdAt).toLocaleDateString() : "—",
           email: p.email || "",
           address: p.address || "",

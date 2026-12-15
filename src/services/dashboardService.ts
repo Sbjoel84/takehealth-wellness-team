@@ -1,4 +1,5 @@
 import { apiRequest } from "./api";
+import type { Appointment, DashboardOverview, PaginatedResponse, Patient } from "@/lib/api-client";
 
 /** How much is waiting for staff in each part of the admin area. */
 export interface WaitingCounts {
@@ -18,15 +19,15 @@ export const dashboardService = {
     if (params?.from) q.set("from", params.from);
     if (params?.to)   q.set("to",   params.to);
     const qs = q.toString();
-    return apiRequest(`/api/dashboard/overview${qs ? `?${qs}` : ""}`);
+    return apiRequest<DashboardOverview>(`/api/dashboard/overview${qs ? `?${qs}` : ""}`);
   },
 
   async getRecentPatients(limit = 5) {
-    return apiRequest(`/api/patients?page=1&limit=${limit}`);
+    return apiRequest<PaginatedResponse<Patient>>(`/api/patients?page=1&limit=${limit}`);
   },
 
   async getRecentAppointments(limit = 5) {
-    return apiRequest(`/api/appointments?page=1&limit=${limit}`);
+    return apiRequest<PaginatedResponse<Appointment>>(`/api/appointments?page=1&limit=${limit}`);
   },
 };
 

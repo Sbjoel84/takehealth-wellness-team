@@ -244,7 +244,7 @@ const AppointmentList = () => {
   };
 
   const pendingCount = appointments.filter((a) => a.status === "PENDING").length;
-  const approvedCount = appointments.filter((a) => a.status === "APPROVED" || a.status === "CONFIRMED").length;
+  const approvedCount = appointments.filter((a) => a.status === "CONFIRMED").length;
   const completedCount = appointments.filter((a) => a.status === "COMPLETED").length;
   const cancelledCount = appointments.filter((a) => a.status === "CANCELLED").length;
 
@@ -441,7 +441,7 @@ const AppointmentList = () => {
                                   </Button>
                                 </>
                               )}
-                              {(apt.status === "APPROVED" || apt.status === "CONFIRMED") && (
+                              {apt.status === "CONFIRMED" && (
                                 <Button
                                   variant="ghost"
                                   size="icon"

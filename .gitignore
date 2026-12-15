@@ -17,7 +17,7 @@ dist-ssr
 .vscode/*
 !..json
 .idea
-.DS_StoreStore
+.DS_Store
 *.suo
 *.ntvs*
 *.njsproj
@@ -31,9 +31,9 @@ dist-ssr
 .env.development
 .env.*.local
 
-# Package manager lockfiles
+# Lockfiles of other package managers. package-lock.json is committed, so that the
+# hosts install exactly the versions that were tested.
 bun.lockb
-package-lock.json
 yarn.lock
 pnpm-lock.yaml
 
@@ -52,6 +52,9 @@ prisma/*.db-journal
 # Testing
 coverage
 .nyc_output
+
+# Vercel
+.vercel
 
 # Misc
 *.tgz

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Outlet } from "react-router-dom";
+import { PageLoader } from "@/components/ui/PageLoader";
 import AdminSidebar, { AdminHeader } from "./AdminSidebar";
 
 const AdminLayout = () => {
@@ -16,7 +17,10 @@ const AdminLayout = () => {
       {/* Main Content */}
       <div className="lg:pl-64 pt-16 lg:pt-0">
         <main className="min-h-screen">
-          <Outlet />
+          {/* Keeps the sidebar on screen while the next page downloads. */}
+          <Suspense fallback={<PageLoader />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

@@ -3,6 +3,7 @@ import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "../auth.js";
 
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace -- how Express types are extended
   namespace Express {
     interface Request {
       user?: { id: string; name: string; email: string; role: string };

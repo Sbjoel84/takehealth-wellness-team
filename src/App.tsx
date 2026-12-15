@@ -2,43 +2,46 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { PageLoader } from "@/components/ui/PageLoader";
 import Index from "./pages/Index";
-import About from "./pages/About";
-import Services from "./pages/Services";
-import ServiceDetail from "./pages/ServiceDetail";
-import PortalDashboard from "./pages/portal/PortalDashboard";
-import Contact from "./pages/Contact";
-import Health360 from "./pages/Health360";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
-import NotFound from "./pages/NotFound";
-import FAQs from "./pages/FAQs";
-import Privacy from "./pages/Privacy";
-import Terms from "./pages/Terms";
-import Partners from "./pages/Partners";
-import Newsroom from "./pages/Newsroom";
-import Careers from "./pages/Careers";
-import GetStarted from "./pages/GetStarted";
-import AdminLayout from "./components/layout/AdminLayout";
-import DashboardOverview from "./pages/admin/DashboardOverview";
-import ClientList from "./pages/admin/ClientList";
-import AddClient from "./pages/admin/AddClient";
-import AppointmentList from "./pages/admin/AppointmentList";
-import AddAppointment from "./pages/admin/AddAppointment";
-import RegistrationList from "./pages/admin/RegistrationList";
-import AppSubmissions from "./pages/admin/AppSubmissions";
-import PlanOrders from "./pages/admin/PlanOrders";
-import ServiceProviderManagement from "./pages/admin/ServiceProviderManagement";
-import ClientProgressTracking from "./pages/admin/ClientProgressTracking";
-import CommunicationHub from "./pages/admin/CommunicationHub";
-import DocumentsPage from "./pages/admin/Documents";
-import Settings from "./pages/admin/Settings";
 import PrivateRoute from "./components/auth/PrivateRoute";
 import ClientRoute from "./components/auth/ClientRoute";
 import { AuthProvider } from "./hooks/useAuth";
+
+// Each page is downloaded when it is first opened, so visitors never load the admin area.
+const About = lazy(() => import("./pages/About"));
+const Services = lazy(() => import("./pages/Services"));
+const ServiceDetail = lazy(() => import("./pages/ServiceDetail"));
+const PortalDashboard = lazy(() => import("./pages/portal/PortalDashboard"));
+const Contact = lazy(() => import("./pages/Contact"));
+const Health360 = lazy(() => import("./pages/Health360"));
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const FAQs = lazy(() => import("./pages/FAQs"));
+const Privacy = lazy(() => import("./pages/Privacy"));
+const Terms = lazy(() => import("./pages/Terms"));
+const Partners = lazy(() => import("./pages/Partners"));
+const Newsroom = lazy(() => import("./pages/Newsroom"));
+const Careers = lazy(() => import("./pages/Careers"));
+const GetStarted = lazy(() => import("./pages/GetStarted"));
+const AdminLayout = lazy(() => import("./components/layout/AdminLayout"));
+const DashboardOverview = lazy(() => import("./pages/admin/DashboardOverview"));
+const ClientList = lazy(() => import("./pages/admin/ClientList"));
+const AddClient = lazy(() => import("./pages/admin/AddClient"));
+const AppointmentList = lazy(() => import("./pages/admin/AppointmentList"));
+const AddAppointment = lazy(() => import("./pages/admin/AddAppointment"));
+const RegistrationList = lazy(() => import("./pages/admin/RegistrationList"));
+const AppSubmissions = lazy(() => import("./pages/admin/AppSubmissions"));
+const PlanOrders = lazy(() => import("./pages/admin/PlanOrders"));
+const ServiceProviderManagement = lazy(() => import("./pages/admin/ServiceProviderManagement"));
+const ClientProgressTracking = lazy(() => import("./pages/admin/ClientProgressTracking"));
+const CommunicationHub = lazy(() => import("./pages/admin/CommunicationHub"));
+const DocumentsPage = lazy(() => import("./pages/admin/Documents"));
+const Settings = lazy(() => import("./pages/admin/Settings"));
 
 // Scroll to top on navigation
 function ScrollToTop() {
@@ -58,6 +61,7 @@ const App = () => (
     <Sonner />
     <BrowserRouter>
       <ScrollToTop />
+      <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/" element={<Index />} />
         <Route path="/about" element={<About />} />
@@ -113,6 +117,7 @@ const App = () => (
 
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   </TooltipProvider>
   </AuthProvider>

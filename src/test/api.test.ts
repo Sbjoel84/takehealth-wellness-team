@@ -167,12 +167,21 @@ describe("apiRequest — HTTP errors", () => {
 // ─── apiRequest — network / offline errors ────────────────────────────────────
 
 describe("apiRequest — network errors", () => {
-  it("throws ApiError on network failure", async () => {
-    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("Failed to fetch"));
-    await expect(apiRequest("/api/test")).rejects.toMatchObject({
-      status: 0,
-      message: "Network error. Check your connection.",
-    });
+  it("retries a network failure, then throws ApiError", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Failed to fetch"));
+      const callsBefore = fetchSpy.mock.calls.length;
+      const result = expect(apiRequest("/api/test")).rejects.toMatchObject({
+        status: 0,
+        message: "Unable to reach the server. Please check your connection and try again.",
+      });
+      await vi.runAllTimersAsync();
+      await result;
+      expect(fetchSpy.mock.calls.length - callsBefore).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("throws ApiError with status 408 on timeout (AbortError)", async () => {
@@ -180,7 +189,7 @@ describe("apiRequest — network errors", () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(abortError);
     await expect(apiRequest("/api/test")).rejects.toMatchObject({
       status: 408,
-      message: "Request timed out. Please try again.",
+      message: "Request timed out — the server may be waking up. Please try again in a moment.",
     });
   });
 

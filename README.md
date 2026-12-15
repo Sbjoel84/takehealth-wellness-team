@@ -1,154 +1,79 @@
 # TakeHealth Wellness
 
-Your journey to better health starts here.
+The TakeHealth website, client portal and admin area, and the API they share with the mobile app.
 
-## Project info
+| Part | Folder | Hosted on | Address |
+|------|--------|-----------|---------|
+| Website | `/` | Vercel | https://www.takehealthglobal.com |
+| API | `backend/` | Render | https://takehealth-wellness-team-backend.onrender.com |
 
-**Website**: https://takehealth.com
+Built with React, Vite, Tailwind CSS and shadcn/ui; Express, Prisma, PostgreSQL and Better Auth.
 
-## ⚠️ Backend Status
+## Run it locally
 
-**IMPORTANT**: The backend has been intentionally removed from this repository. This is a **frontend-only** application that uses mock services by default.
-
-### Mock Mode Enabled
-
-The application is currently configured to use **mock services** for all data operations. This allows the frontend to function fully without a backend.
-
-#### Test Credentials
-
-- **Admin Login**: `admin@takehealth.com` / `password123`
-- **Client Login**: `client@takehealth.com` / `password123`
-
-### How to Switch to Real Backend
-
-To connect a real backend API:
-
-1. Set `VITE_USE_MOCK=false` in your `.env` file
-2. Set the backend address in `src/services/api.ts` (live) or `VITE_BACKEND_PROXY` (local)
-3. Implement the API calls in each service file (replace the mock implementations)
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-### Installation
+Needs Node.js 20.19 or newer.
 
 ```sh
-# Navigate to the project directory
-cd takehealth-wellness-main
-
-# Install the necessary dependencies
 npm install
-
-# Start the development server
-npm run dev
+npm run dev        # http://localhost:8080
 ```
 
-### Building for Production
+**The local website uses the live API by default, so anything you submit is real.** To use a
+local API instead, copy `backend/.env.example` to `backend/.env`, fill it in, then:
 
 ```sh
-npm run build
+cd backend
+npm install
+npm run db:generate
+npm run db:push
+npm run dev        # http://localhost:5000
 ```
 
----
+Start the website with `VITE_BACKEND_PROXY=http://localhost:5000` set in the terminal.
 
-## Project Structure
-
-```
-src/
-├── components/        # React components
-├── pages/            # Page components
-├── services/        # Service layer (API abstraction)
-│   ├── authService.ts      # Authentication
-│   ├── clientService.ts    # Client management
-│   ├── appointmentService.ts # Appointments
-│   ├── dashboardService.ts # Dashboard stats
-│   └── types.ts            # TypeScript interfaces
-├── hooks/            # Custom React hooks
-│   └── useAuth.tsx  # Authentication context
-├── lib/             # Utilities
-└── assets/          # Static assets
-```
-
----
-
-## Services Layer
-
-All API communication is centralized in `src/services/`:
-
-### Current Services
-
-- **authService** - Login, register, logout, token refresh
-- **clientService** - Client CRUD operations
-- **appointmentService** - Appointment management
-- **dashboardService** - Dashboard statistics
-
-### Adding a Real Backend
-
-To replace mock services with a real backend:
-
-1. Update each service file to call your actual API endpoints
-2. Use the existing types from `src/services/types.ts`
-3. Keep the same function signatures for compatibility
-
-Example pattern:
-
-```typescript
-// In authService.ts
-async login(credentials: LoginCredentials): Promise<AuthResponse> {
-  if (isMockMode()) {
-    // Return mock data
-  }
-  
-  // Real API call
-  const response = await fetch(`${API_BASE_URL}/auth/login`, {
-    method: 'POST',
-    body: JSON.stringify(credentials),
-  });
-  return response.json();
-}
-```
-
----
-
-## Environment Variables
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `VITE_USE_MOCK` | Enable mock services | `true` |
-| `VITE_BACKEND_PROXY` | Backend used by the local dev server | the live backend |
-
----
-
-## Technology Stack
-
-- **Vite** - Build tool
-- **TypeScript** - Type safety
-- **React** - UI framework
-- **shadcn-ui** - Component library
-- **Tailwind CSS** - Styling
-- **Framer Motion** - Animations
-
----
-
-## Deployment
-
-Deploy to your preferred hosting platform (Vercel, Netlify, etc.).
-
-### Build for Production
+## Before you deploy
 
 ```sh
-npm run build
+npm run check                   # types, lint, tests and build
+cd backend && npm run build
 ```
 
-The output will be in the `dist/` folder.
+Commit `package-lock.json` whenever it changes. The hosts install from it.
 
----
+## Deploy the website (Vercel)
 
-## License
+[vercel.json](vercel.json) holds the build settings. To connect a new Vercel project:
 
-MIT
+1. In Vercel, choose **Add New > Project** and import this repository. Keep the root directory as `/`.
+2. Deploy. No environment variables are required.
+3. Under **Settings > Domains**, add `www.takehealthglobal.com` and `takehealthglobal.com`,
+   and make the second redirect to the first.
+
+Any other address that needs to use the API must be added to `FRONTEND_URL` on Render.
+Without that, pages load but logging in and registering fail.
+
+| Variable | Needed | Purpose |
+|----------|--------|---------|
+| `VITE_FORMSPREE_URL` | No | Also emails each registration, **including medical history**, through Formspree |
+
+The API address is set in [src/services/api.ts](src/services/api.ts), not in a variable.
+
+## Deploy the API (Render)
+
+[render.yaml](render.yaml) describes the service. Set these in the Render dashboard:
+
+| Variable | Needed | Purpose |
+|----------|--------|---------|
+| `DATABASE_URL` | Yes | PostgreSQL connection string |
+| `BETTER_AUTH_SECRET` | Yes | Signs sessions. Generate with `openssl rand -base64 32` |
+| `BETTER_AUTH_URL` | Yes | Public address of the API |
+| `FRONTEND_URL` | No | Extra website addresses allowed to use the API, separated by commas |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | First time | Creates the admin login at start-up. Remove the password after signing in |
+
+The database structure is updated from `backend/prisma/schema.prisma` at each start.
+
+## After you deploy
+
+- The home page loads, and so does `/about` when opened directly.
+- `/health/database` on the API answers `"database":"connected"`.
+- An admin can sign in at `/login`.
