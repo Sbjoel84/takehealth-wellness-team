@@ -21,6 +21,8 @@ const footerLinks = {
     { label: "Partner With Us", href: "/partners" },
   ],
   support: [
+    // Opens the client portal, the admin area or the sign-in page, whichever applies.
+    { label: "My Account", href: "/portal" },
     { label: "Contact Us", href: "/contact" },
     { label: "FAQs", href: "/faqs" },
     { label: "Help Center", href: "/faqs" },

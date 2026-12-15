@@ -18,8 +18,7 @@ export function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { isAuthenticated, isAdmin, logout } = useAuth();
-  const dashboardHref = isAdmin ? "/admin" : "/portal";
+  const { isAuthenticated, logout } = useAuth();
 
   const handleSignOut = async () => {
     setIsOpen(false);
@@ -70,13 +69,6 @@ export function Navbar() {
           {/* CTA Buttons */}
           <div className="hidden lg:flex items-center gap-3">
             {isAuthenticated ? (
-              <>
-                <Button
-                  asChild
-                  className="bg-[#7FB25A] hover:bg-[#6a9f4b] text-white border-0"
-                >
-                  <Link to={dashboardHref}>My Dashboard</Link>
-                </Button>
                 <Button
                   variant="ghost"
                   onClick={handleSignOut}
@@ -84,7 +76,6 @@ export function Navbar() {
                 >
                   Sign Out
                 </Button>
-              </>
             ) : (
               <>
                 <Button
@@ -141,15 +132,6 @@ export function Navbar() {
               ))}
               <div className="pt-4 space-y-3 border-t border-gray-200">
                 {isAuthenticated ? (
-                  <>
-                    <Button
-                      className="w-full bg-[#7FB25A] hover:bg-[#6a9f4b] text-white"
-                      asChild
-                    >
-                      <Link to={dashboardHref} onClick={() => setIsOpen(false)}>
-                        My Dashboard
-                      </Link>
-                    </Button>
                     <Button
                       variant="outline"
                       className="w-full border-gray-300 text-gray-800 hover:bg-gray-100"
@@ -157,7 +139,6 @@ export function Navbar() {
                     >
                       Sign Out
                     </Button>
-                  </>
                 ) : (
                   <>
                     <Button
