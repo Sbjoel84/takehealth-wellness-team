@@ -192,17 +192,17 @@ const GetStarted = () => {
       {/* Progress Steps */}
       <section className="bg-muted/30 py-4">
         <div className="container mx-auto px-4 md:px-8">
-          <div className="flex items-center justify-center gap-4">
+          <div className="flex items-center justify-center gap-1 sm:gap-4">
             {[1, 2, 3, 4].map((step) => (
               <div key={step} className="flex items-center">
                 <div className={`w-10 h-10 rounded-full flex items-center justify-center font-semibold transition-colors ${currentStep >= step ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
                   {currentStep > step ? <CheckCircle className="w-5 h-5" /> : step}
                 </div>
-                {step < 4 && <div className={`w-12 h-1 mx-2 ${currentStep > step ? "bg-primary" : "bg-muted"}`} />}
+                {step < 4 && <div className={`w-6 sm:w-12 h-1 mx-1 sm:mx-2 ${currentStep > step ? "bg-primary" : "bg-muted"}`} />}
               </div>
             ))}
           </div>
-          <div className="flex justify-center gap-8 mt-2 text-sm text-muted-foreground">
+          <div className="flex justify-center gap-3 sm:gap-8 mt-2 text-center text-xs sm:text-sm text-muted-foreground">
             <span>Select Service</span>
             <span>Choose Plan</span>
             <span>Your Details</span>

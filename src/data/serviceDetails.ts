@@ -882,7 +882,7 @@ export const serviceDetails: Record<string, ServiceDetailData> = {
       buttons: [
         { label: "Get Started", href: "/contact", primary: true },
         { label: "Book Assessment", href: "/contact" },
-        { label: "Fill Intake Form", href: "/elite-sport-intake" }
+        { label: "Fill Intake Form", href: "/register?service=elite" }
       ]
     }
   },
@@ -1056,7 +1056,7 @@ export const serviceDetails: Record<string, ServiceDetailData> = {
       buttons: [
         { label: "Get Started", href: "/contact", primary: true },
         { label: "Book Assessment", href: "/contact" },
-        { label: "Fill Intake Form", href: "/elite-sport-intake" }
+        { label: "Fill Intake Form", href: "/register?service=elite" }
       ]
     }
   },

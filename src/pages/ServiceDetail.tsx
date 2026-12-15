@@ -305,7 +305,7 @@ const ServiceDetail = () => {
                    key={index}
                    size="lg"
                    variant={button.primary ? "secondary" : "outline"}
-                   className={button.primary ? "" : "border-primary-foreground/30 text-primary-foreground hover:bg-primary-foreground/10"}
+                   className={button.primary ? "" : "border-primary-foreground/60 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"}
                    asChild
                  >
                    <Link to={button.href}>

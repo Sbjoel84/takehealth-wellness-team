@@ -216,7 +216,7 @@ export function HeroSection() {
   return (
     <section
       ref={containerRef}
-      className="relative h-[100vh] min-h-[600px] overflow-hidden"
+      className="relative h-[75vh] min-h-[560px] overflow-hidden"
       onMouseMove={handleMouseMove}
       onMouseEnter={() => setIsHovering(true)}
       onMouseLeave={handleMouseLeave}
@@ -276,7 +276,7 @@ export function HeroSection() {
       {/* Caption Content Layer with Parallax */}
       <div className={`relative z-20 h-full flex ${currentIndex === 5 ? 'items-center justify-center' : currentIndex === 1 ? 'items-end justify-end' : 'items-end justify-start'}`}>
         <motion.div
-          className={`container mx-auto px-4 md:px-8 pb-20 md:pb-12 ${currentIndex === 5 ? 'text-center' : currentIndex === 1 ? 'text-right' : ''}`}
+          className={`container mx-auto px-4 md:px-8 pb-20 ${currentIndex === 5 ? 'text-center' : currentIndex === 1 ? 'text-right' : ''}`}
           style={{
             x: springX,
             y: springY,
@@ -296,7 +296,7 @@ export function HeroSection() {
                 initial={{ opacity: 0, scale: 0.8, x: currentIndex === 5 ? 0 : 50 }}
                 animate={{ opacity: 1, scale: 1, x: 0 }}
                 transition={{ duration: 0.5, delay: 0.1, type: "spring", stiffness: 200 }}
-                className={`inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm border border-white/20 px-4 py-2 rounded-full mb-6 ${currentIndex === 5 ? 'mx-auto' : ''}`}
+                className={`inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm border border-white/20 px-4 py-2 rounded-full mb-4 ${currentIndex === 5 ? 'mx-auto' : ''}`}
               >
                 <span className="w-2 h-2 bg-teal-400 rounded-full animate-pulse" />
                 <span className="text-sm font-medium text-white">
@@ -309,7 +309,7 @@ export function HeroSection() {
                 initial={{ opacity: 0, x: currentIndex === 5 ? 0 : 100, rotateY: currentIndex === 5 ? 0 : -15 }}
                 animate={{ opacity: 1, x: 0, rotateY: 0 }}
                 transition={{ duration: 0.7, delay: 0.15, ease: [0.25, 0.46, 0.45, 0.94] }}
-                className={`text-4xl md:text-5xl lg:text-6xl font-bold leading-tight text-white mb-4 ${currentIndex === 5 ? 'text-center' : ''}`}
+                className={`text-3xl md:text-5xl font-bold leading-tight text-white mb-3 ${currentIndex === 5 ? 'text-center' : ''}`}
               >
                 {slides[currentIndex].title}
               </motion.h1>
@@ -319,7 +319,7 @@ export function HeroSection() {
                 initial={{ opacity: 0, x: currentIndex === 5 ? 0 : 80 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.6, delay: 0.25 }}
-                className={`text-xl md:text-2xl font-medium text-white/90 mb-6 ${currentIndex === 5 ? 'text-center' : ''}`}
+                className={`text-lg md:text-2xl font-medium text-white/90 mb-3 md:mb-4 ${currentIndex === 5 ? 'text-center' : ''}`}
               >
                 {slides[currentIndex].subtitle}
               </motion.p>
@@ -329,7 +329,7 @@ export function HeroSection() {
                 initial={{ opacity: 0, x: currentIndex === 5 ? 0 : 60 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.6, delay: 0.35 }}
-                className={`text-lg md:text-xl text-white/80 mb-8 leading-relaxed ${currentIndex === 5 ? 'text-center mx-auto' : ''}`}
+                className={`hidden sm:block text-base md:text-lg text-white/80 mb-5 md:mb-6 leading-relaxed ${currentIndex === 5 ? 'text-center mx-auto' : ''}`}
                 style={currentIndex !== 5 ? { marginLeft: 'auto' } : {}}
               >
                 Experience a holistic approach to wellness with our integrated
@@ -343,11 +343,11 @@ export function HeroSection() {
                   initial={{ opacity: 0, y: 30, scale: 0.9 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{ duration: 0.6, delay: 0.45, type: "spring", stiffness: 150 }}
-                  className="flex flex-col sm:flex-row gap-4 mb-8"
+                  className="flex gap-3 sm:gap-4 mb-5 md:mb-6"
                 >
                   <Button
                     size="lg"
-                    className="bg-teal-500 hover:bg-teal-600 text-white rounded-full px-8 py-6 text-lg font-semibold shadow-lg hover:shadow-xl backdrop-blur-sm transition-all duration-300 group"
+                    className="bg-teal-500 hover:bg-teal-600 text-white rounded-full px-4 py-5 text-sm sm:px-8 sm:py-6 sm:text-lg font-semibold shadow-lg hover:shadow-xl backdrop-blur-sm transition-all duration-300 group"
                     asChild
                   >
                     <Link to="/register">
@@ -358,7 +358,7 @@ export function HeroSection() {
                   <Button
                     size="lg"
                     variant="outline"
-                    className="border-2 border-lime-300 text-lime-300 hover:text-white hover:bg-white/10 hover:border-white/50 rounded-full px-8 py-6 text-lg font-semibold backdrop-blur-sm transition-all duration-300"
+                    className="border-2 border-lime-300 bg-transparent text-lime-300 hover:text-white hover:bg-white/10 hover:border-white/50 rounded-full px-4 py-5 text-sm sm:px-8 sm:py-6 sm:text-lg font-semibold backdrop-blur-sm transition-all duration-300"
                     asChild
                   >
                     <Link to="/services">Explore Services</Link>
@@ -375,7 +375,7 @@ export function HeroSection() {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.6, delay: 0.55 }}
-                  className="flex flex-wrap gap-6"
+                  className="hidden sm:flex flex-wrap gap-x-6 gap-y-2"
                 >
                   {[
                     "Trusted by 20,000+ Members",
@@ -396,7 +396,7 @@ export function HeroSection() {
 
       {/* Mobile app, on the side the caption leaves free */}
       <div
-        className={`absolute bottom-28 z-20 hidden lg:block ${currentIndex === 1 ? "left-8 xl:left-24" : "right-8 xl:right-24"}`}
+        className={`absolute bottom-24 z-20 hidden lg:block ${currentIndex === 1 ? "left-8 xl:left-24" : "right-8 xl:right-24"}`}
       >
         <AppDownload />
       </div>

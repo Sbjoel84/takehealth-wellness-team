@@ -23,7 +23,7 @@ const footerLinks = {
   support: [
     { label: "Contact Us", href: "/contact" },
     { label: "FAQs", href: "/faqs" },
-    { label: "Help Center", href: "/help" },
+    { label: "Help Center", href: "/faqs" },
     { label: "Privacy Policy", href: "/privacy" },
     { label: "Terms of Service", href: "/terms", newTab: true },
   ],
