@@ -6,9 +6,8 @@ module.exports = {
     container: {
       center: true,
       padding: "2rem",
-      screens: {
-        "2xl": "1400px",
-      },
+      // No maximum width: sections fill the screen at every size.
+      screens: {},
     },
     extend: {
       fontFamily: {

@@ -4,7 +4,7 @@ The TakeHealth website, client portal and admin area, and the API they share wit
 
 | Part | Folder | Hosted on | Address |
 |------|--------|-----------|---------|
-| Website | `/` | Vercel | https://www.takehealthglobal.com |
+| Website | `/` | Render (static site) | https://www.takehealthglobal.com |
 | API | `backend/` | Render | https://takehealth-wellness-team-backend.onrender.com |
 
 Built with React, Vite, Tailwind CSS and shadcn/ui; Express, Prisma, PostgreSQL and Better Auth.
@@ -40,17 +40,24 @@ cd backend && npm run build
 
 Commit `package-lock.json` whenever it changes. The hosts install from it.
 
-## Deploy the website (Vercel)
+## Deploy the website (Render)
 
-[vercel.json](vercel.json) holds the build settings. To connect a new Vercel project:
+[render.website.yaml](render.website.yaml) holds the settings. To set it up the first time:
 
-1. In Vercel, choose **Add New > Project** and import this repository. Keep the root directory as `/`.
-2. Deploy. No environment variables are required.
-3. Under **Settings > Domains**, add `www.takehealthglobal.com` and `takehealthglobal.com`,
-   and make the second redirect to the first.
+1. In Render, choose **New + > Blueprint** and pick this repository.
+2. Set **Blueprint Path** to `render.website.yaml`, then apply.
+3. Where the domain's DNS is managed, point it at Render. Leave the MX and TXT records
+   alone, because email depends on them.
 
-Any other address that needs to use the API must be added to `FRONTEND_URL` on Render.
-Without that, pages load but logging in and registering fail.
+| Type | Name | Value |
+|------|------|-------|
+| CNAME | `www` | the site's `.onrender.com` address, shown in Render |
+| A | `@` | `216.24.57.1` |
+
+After that, every push to `main` deploys the website.
+
+The API only accepts the addresses in `backend/src/lib/origins.ts` and `FRONTEND_URL`. On any
+other address, including the `.onrender.com` one, pages load but logging in and registering fail.
 
 | Variable | Needed | Purpose |
 |----------|--------|---------|
