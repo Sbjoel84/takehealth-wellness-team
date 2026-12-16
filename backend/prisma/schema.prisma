@@ -10,20 +10,26 @@ datasource db {
 // ─── Better Auth required tables ─────────────────────────────────────────────
 
 model User {
-  id            String    @id
+  id            String   @id
   name          String
-  email         String    @unique
+  email         String   @unique
   emailVerified Boolean
   image         String?
   createdAt     DateTime
   updatedAt     DateTime
-  role          String    @default("CLIENT")
+  role          String   @default("CLIENT")
 
   sessions Session[]
   accounts Account[]
   patient  Patient?
 
   appSubmissions AppSubmission[]
+
+  facilityMemberships FacilityStaff[]
+  subscriptions       Subscription[]
+  transactions        Transaction[]
+  insurance           ClientInsurance[]
+  productOrders       ProductOrder[]
 
   @@map("user")
 }
@@ -75,110 +81,123 @@ model Verification {
 // ─── Application tables ───────────────────────────────────────────────────────
 
 model ClientRegistration {
-  id               String    @id @default(cuid())
-  fullName         String
-  email            String
-  phone            String
-  dateOfBirth      String?
-  gender           String?
-  maritalStatus    String?
-  address          String?
-  emergencyContact String?
-  emergencyPhone   String?
-  serviceType      String?
-  planId           String?
-  allergies        String?
-  medicalHistory   String?
-  status           String    @default("PENDING") // PENDING | APPROVED | REJECTED
-  source           String    @default("WEBSITE") // WEBSITE | MOBILE_APP
+  id                String    @id @default(cuid())
+  fullName          String
+  email             String
+  phone             String
+  dateOfBirth       String?
+  gender            String?
+  maritalStatus     String?
+  address           String?
+  emergencyContact  String?
+  emergencyPhone    String?
+  serviceType       String?
+  planId            String?
+  allergies         String?
+  medicalHistory    String?
+  status            String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  source            String    @default("WEBSITE") // WEBSITE | MOBILE_APP
   // When the person agreed to TakeHealth storing and reviewing their health data.
-  consentedAt      DateTime?
-  adminNotes       String?
-  reviewedAt       DateTime?
-  reviewedBy       String?
+  consentedAt       DateTime?
+  adminNotes        String?
+  reviewedAt        DateTime?
+  reviewedBy        String?
   // Chosen at sign-up, consumed + cleared when the login account is created on approval.
-  password         String?
+  password          String?
   // Back-link to the Patient created when this registration is approved.
-  patientId        String?   @unique
+  patientId         String?   @unique
   // Proof-of-payment receipt uploaded by the client after registering.
   // Stored in the database because Render's disk is wiped on every deploy.
   receiptData       Bytes?
   receiptMimeType   String?
   receiptFileName   String?
   receiptUploadedAt DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   @@map("client_registration")
 }
 
 model Patient {
-  id                    String        @id @default(cuid())
-  userId                String?       @unique
-  user                  User?         @relation(fields: [userId], references: [id])
+  id                    String                 @id @default(cuid())
+  userId                String?                @unique
+  user                  User?                  @relation(fields: [userId], references: [id])
   firstName             String
   lastName              String
   email                 String?
   phone                 String?
   dateOfBirth           DateTime?
-  gender                String        @default("NOT_SPECIFIED")
-  maritalStatus         String        @default("NOT_SPECIFIED")
+  gender                String                 @default("NOT_SPECIFIED")
+  maritalStatus         String                 @default("NOT_SPECIFIED")
   bloodType             String?
-  allergies             String[]      @default([])
+  allergies             String[]               @default([])
   medicalHistory        String?
   emergencyContactName  String?
   emergencyContactPhone String?
   address               String?
   serviceType           String?
   planId                String?
-  status                String        @default("ACTIVE")
+  status                String                 @default("ACTIVE")
   // Instructor / service provider assigned to this client by an admin.
   assignedProviderId    String?
   assignedProvider      HealthServiceProvider? @relation("AssignedClients", fields: [assignedProviderId], references: [id])
   // Originating registration (set on approval).
-  registrationId        String?       @unique
-  createdAt             DateTime      @default(now())
-  updatedAt             DateTime      @updatedAt
+  registrationId        String?                @unique
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
   appointments          Appointment[]
 
   @@map("patient")
 }
 
 model HealthServiceProvider {
-  id           String        @id @default(cuid())
-  name         String
-  email        String?       @unique
-  phone        String?
-  type         String
-  specialty    String?
-  location     String?
-  status          String     @default("ACTIVE") // ACTIVE | INACTIVE | PENDING
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  id              String        @id @default(cuid())
+  name            String
+  email           String?       @unique
+  phone           String?
+  type            String
+  specialty       String?
+  location        String?
+  status          String        @default("ACTIVE") // ACTIVE | INACTIVE | PENDING
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
   appointments    Appointment[]
-  assignedClients Patient[]  @relation("AssignedClients")
+  assignedClients Patient[]     @relation("AssignedClients")
+  // Set when this provider stands for an approved facility.
+  facility        Facility?
 
   @@map("health_service_provider")
 }
 
 model Appointment {
-  id           String                @id @default(cuid())
-  reference    String                @unique @default(cuid())
-  userId       String?
-  patientId    String
-  patient      Patient               @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  providerId   String
-  provider     HealthServiceProvider @relation(fields: [providerId], references: [id])
-  serviceId    String?
-  scheduledAt  DateTime
-  type         String                @default("IN_PERSON") // IN_PERSON | VIRTUAL | HOME_VISIT
-  status       String                @default("PENDING") // PENDING | CONFIRMED | CANCELLED | COMPLETED | NO_SHOW | RESCHEDULED
-  notes        String?
-  duration     Int?
-  cancelReason String?
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
+  id                String                @id @default(cuid())
+  reference         String                @unique @default(cuid())
+  userId            String?
+  patientId         String
+  patient           Patient               @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  providerId        String
+  provider          HealthServiceProvider @relation(fields: [providerId], references: [id])
+  serviceId         String?
+  scheduledAt       DateTime
+  type              String                @default("IN_PERSON") // IN_PERSON | VIRTUAL | HOME_VISIT
+  status            String                @default("PENDING") // PENDING | CONFIRMED | CANCELLED | COMPLETED | NO_SHOW | RESCHEDULED
+  notes             String?
+  duration          Int?
+  cancelReason      String?
+  // Set when the visit was booked with a facility from the directory.
+  facilityId        String?
+  facility          Facility?             @relation(fields: [facilityId], references: [id])
+  facilityServiceId String?
+  facilityService   FacilityService?      @relation(fields: [facilityServiceId], references: [id], onDelete: SetNull)
+  paymentMethod     String? // DIRECT | PLATFORM
+  paymentStatus     String? // UNPAID | PAID | REFUNDED
+  priceKobo         Int? // price agreed when booking
+  transactions      Transaction[]
+  claims            InsuranceClaim[]
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
 
+  @@index([facilityId, scheduledAt])
   @@map("appointment")
 }
 
@@ -190,18 +209,18 @@ model AppSubmission {
   id            String    @id @default(cuid())
   userId        String
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind          String    // PROFILE | ASSESSMENT | READING | APPOINTMENT_REQUEST | SUMMARY_SHARE | DELETION_REQUEST
+  kind          String // PROFILE | ASSESSMENT | READING | APPOINTMENT_REQUEST | SUMMARY_SHARE | DELETION_REQUEST
   ref           String
   data          Json
   status        String    @default("NEW") // NEW | REVIEWED | CONFIRMED | DECLINED
   urgent        Boolean   @default(false)
-  adminNotes    String?   // internal, never sent to the app
-  clientMessage String?   // shown to the client in the app
+  adminNotes    String? // internal, never sent to the app
+  clientMessage String? // shown to the client in the app
   // Appointment created when an admin confirms an APPOINTMENT_REQUEST.
   appointmentId String?   @unique
   reviewedAt    DateTime?
   reviewedBy    String?
-  capturedAt    DateTime  // when it was recorded on the phone
+  capturedAt    DateTime // when it was recorded on the phone
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -216,11 +235,11 @@ model AppSubmission {
 
 model ActivityLog {
   id        String   @id @default(cuid())
-  userId    String?  // the client User this activity belongs to
+  userId    String? // the client User this activity belongs to
   patientId String?
-  type      String   // REGISTRATION_SUBMITTED | REGISTRATION_APPROVED | PROVIDER_ASSIGNED
-                      // | APPOINTMENT_SCHEDULED | APPOINTMENT_CONFIRMED | APPOINTMENT_RESCHEDULED
-                      // | APPOINTMENT_CANCELLED | APPOINTMENT_COMPLETED
+  type      String // REGISTRATION_SUBMITTED | REGISTRATION_APPROVED | PROVIDER_ASSIGNED
+  // | APPOINTMENT_SCHEDULED | APPOINTMENT_CONFIRMED | APPOINTMENT_RESCHEDULED
+  // | APPOINTMENT_CANCELLED | APPOINTMENT_COMPLETED
   message   String
   metadata  Json?
   createdAt DateTime @default(now())
@@ -228,4 +247,651 @@ model ActivityLog {
   @@index([userId])
   @@index([patientId])
   @@map("activity_log")
+}
+
+// ─── Facility ecosystem ──────────────────────────────────────────────────────
+// All money is in kobo. Prices, commission and grace periods are rows, not code.
+
+model FacilityCategory {
+  code      String   @id
+  name      String
+  group     String // HEALTHCARE | WELLNESS
+  types     String[] @default([])
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+
+  facilities   Facility[]
+  requirements OnboardingRequirement[]
+
+  @@map("facility_category")
+}
+
+// What an applicant must supply. Blank category or state means "applies to all".
+model OnboardingRequirement {
+  id           String            @id @default(cuid())
+  subject      String            @default("FACILITY") // FACILITY | INSURER | HMO | MERCHANT
+  kind         String // DOCUMENT | LICENCE | FIELD
+  key          String
+  label        String
+  help         String?
+  categoryCode String?
+  category     FacilityCategory? @relation(fields: [categoryCode], references: [code])
+  state        String?
+  required     Boolean           @default(true)
+  active       Boolean           @default(true)
+  sortOrder    Int               @default(0)
+
+  @@map("onboarding_requirement")
+}
+
+model Facility {
+  id        String     @id @default(cuid())
+  reference String     @unique
+  parentId  String?
+  parent    Facility?  @relation("Branches", fields: [parentId], references: [id])
+  branches  Facility[] @relation("Branches")
+
+  name               String
+  registrationNumber String?
+  categoryCode       String?
+  category           FacilityCategory? @relation(fields: [categoryCode], references: [code])
+  type               String?
+  ownershipType      String?
+  ownerName          String?
+  contactName        String?
+  contactRole        String?
+  contactPhone       String?
+  contactEmail       String?
+  description        String?
+  phone              String?
+  email              String?
+  website            String?
+  address            String?
+  city               String?
+  lga                String?
+  state              String?
+  lat                Float?
+  lng                Float?
+  // [{ day: 0-6 (Sunday first), open: "08:00", close: "17:00" }], Lagos time
+  hours              Json              @default("[]")
+  // Answers to FIELD requirements, by key
+  answers            Json              @default("{}")
+  // What the applicant says, shown to admins only: [{ organisation, number }]
+  insuranceClaims    Json              @default("[]")
+
+  agreementVersion    String?
+  agreementAcceptedAt DateTime?
+  agreementAcceptedBy String?
+
+  // DRAFT | SUBMITTED | UNDER_REVIEW | INFO_REQUESTED | APPROVED | REJECTED | SUSPENDED
+  status            String    @default("DRAFT")
+  submittedAt       DateTime?
+  reviewedAt        DateTime?
+  reviewedBy        String?
+  reviewMessage     String? // shown to the applicant
+  adminNotes        String? // internal
+  approvedAt        DateTime?
+  // Earliest expiry among verified licences. Past it, the listing is hidden.
+  licenceValidUntil DateTime?
+
+  acceptsDirect   Boolean @default(true)
+  acceptsPlatform Boolean @default(false)
+  slotMinutes     Int     @default(30)
+  slotCapacity    Int     @default(1)
+
+  bankName          String?
+  bankAccountName   String?
+  bankAccountNumber String?
+
+  providerId String?                @unique
+  provider   HealthServiceProvider? @relation(fields: [providerId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  staff           FacilityStaff[]
+  services        FacilityService[]
+  documents       OnboardingDocument[]
+  appointments    Appointment[]
+  subscriptions   Subscription[]
+  transactions    Transaction[]
+  ledger          LedgerEntry[]
+  settlements     Settlement[]
+  commissionRules CommissionRule[]
+  networks        NetworkMembership[]
+  eligibility     EligibilityCheck[]
+  claims          InsuranceClaim[]
+
+  @@index([status, state])
+  @@index([parentId])
+  @@map("facility")
+}
+
+model FacilityStaff {
+  id          String   @id @default(cuid())
+  facilityId  String
+  facility    Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isOwner     Boolean  @default(false)
+  // PROFILE | DOCUMENTS | SERVICES | BOOKINGS | FINANCE | STAFF
+  permissions String[] @default([])
+  createdAt   DateTime @default(now())
+
+  @@unique([facilityId, userId])
+  @@index([userId])
+  @@map("facility_staff")
+}
+
+model FacilityService {
+  id              String   @id @default(cuid())
+  facilityId      String
+  facility        Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  name            String
+  category        String?
+  description     String?
+  priceKobo       Int?
+  durationMinutes Int?
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  appointments Appointment[]
+
+  @@index([facilityId])
+  @@map("facility_service")
+}
+
+// Insurers, HMOs and merchants. One onboarding flow, one review queue.
+model PartnerOrganisation {
+  id                  String    @id @default(cuid())
+  reference           String    @unique
+  kind                String // INSURER | HMO | MERCHANT
+  ownerId             String
+  name                String
+  registrationNumber  String?
+  contactName         String?
+  contactPhone        String?
+  contactEmail        String?
+  website             String?
+  address             String?
+  state               String?
+  description         String?
+  agreementVersion    String?
+  agreementAcceptedAt DateTime?
+  status              String    @default("DRAFT") // as Facility.status
+  submittedAt         DateTime?
+  reviewedAt          DateTime?
+  reviewedBy          String?
+  reviewMessage       String?
+  adminNotes          String?
+  approvedAt          DateTime?
+  licenceValidUntil   DateTime?
+  bankName            String?
+  bankAccountName     String?
+  bankAccountNumber   String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  documents       OnboardingDocument[]
+  plans           InsurancePlan[]
+  networks        NetworkMembership[]
+  members         ClientInsurance[]
+  claims          InsuranceClaim[]
+  products        Product[]
+  orders          ProductOrder[]
+  transactions    Transaction[]
+  ledger          LedgerEntry[]
+  settlements     Settlement[]
+  commissionRules CommissionRule[]
+
+  @@index([ownerId])
+  @@index([kind, status])
+  @@map("partner_organisation")
+}
+
+// Private. Served only to the applicant's staff and admins, and every view is logged.
+// Kept in the database because Render's disk is wiped on every deploy.
+model OnboardingDocument {
+  id             String               @id @default(cuid())
+  facilityId     String?
+  facility       Facility?            @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  partnerId      String?
+  partner        PartnerOrganisation? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  requirementKey String
+  label          String
+  fileName       String
+  mimeType       String
+  size           Int
+  data           Bytes
+  licenceNumber  String?
+  issuer         String?
+  expiresAt      DateTime?
+  status         String               @default("PENDING") // PENDING | VERIFIED | REJECTED | REPLACED
+  reviewNote     String? // shown to the applicant
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  // Smallest "days before expiry" reminder already sent.
+  remindedDays   Int?
+  uploadedBy     String
+  createdAt      DateTime             @default(now())
+
+  @@index([facilityId])
+  @@index([partnerId])
+  @@index([status, expiresAt])
+  @@map("onboarding_document")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorName  String?
+  action     String
+  entityType String
+  entityId   String
+  facilityId String?
+  partnerId  String?
+  detail     Json?
+  createdAt  DateTime @default(now())
+
+  @@index([facilityId, createdAt])
+  @@index([partnerId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_log")
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+
+  @@map("platform_setting")
+}
+
+// ─── Subscriptions ───────────────────────────────────────────────────────────
+
+model Plan {
+  id           String  @id @default(cuid())
+  code         String // BASIC | PREMIUM | ELITE | ENTERPRISE
+  audience     String // CLIENT | FACILITY
+  name         String
+  description  String?
+  rank         Int
+  // [{ key, label, limit }]; limit null = included without a limit
+  entitlements Json    @default("[]")
+  graceDays    Int     @default(0)
+  reminderDays Int     @default(0)
+  active       Boolean @default(true)
+
+  prices        PlanPrice[]
+  subscriptions Subscription[] @relation("CurrentPlan")
+  nextFor       Subscription[] @relation("NextPlan")
+  discounts     Discount[]
+
+  @@unique([audience, code])
+  @@map("plan")
+}
+
+model PlanPrice {
+  id         String @id @default(cuid())
+  planId     String
+  plan       Plan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  cycle      String // MONTHLY | QUARTERLY | ANNUAL
+  amountKobo Int
+
+  @@unique([planId, cycle])
+  @@map("plan_price")
+}
+
+model Discount {
+  id         String    @id @default(cuid())
+  code       String    @unique
+  planId     String?
+  plan       Plan?     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  percentBps Int? // 1000 = 10%
+  amountKobo Int?
+  startsAt   DateTime?
+  endsAt     DateTime?
+  maxUses    Int?
+  uses       Int       @default(0)
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+
+  @@map("discount")
+}
+
+model Subscription {
+  id                 String    @id @default(cuid())
+  planId             String
+  plan               Plan      @relation("CurrentPlan", fields: [planId], references: [id])
+  cycle              String
+  userId             String? // a client's subscription
+  user               User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  facilityId         String? // a facility's subscription
+  facility           Facility? @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  status             String // ACTIVE | GRACE | EXPIRED | CANCELLED | REPLACED
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  graceEndsAt        DateTime
+  // What this period cost, for working out credit on an upgrade.
+  paidKobo           Int       @default(0)
+  // A downgrade waits for the next renewal.
+  nextPlanId         String?
+  nextPlan           Plan?     @relation("NextPlan", fields: [nextPlanId], references: [id])
+  nextCycle          String?
+  cancelAtPeriodEnd  Boolean   @default(false)
+  remindedAt         DateTime?
+  overrideReason     String? // set when an admin granted or changed it
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  transactions Transaction[]
+
+  @@index([userId, status])
+  @@index([facilityId, status])
+  @@map("subscription")
+}
+
+// ─── Payments ────────────────────────────────────────────────────────────────
+
+// The most specific active rule wins: facility or merchant, then category, then everyone.
+model CommissionRule {
+  id           String               @id @default(cuid())
+  purpose      String // APPOINTMENT | PRODUCT_ORDER
+  facilityId   String?
+  facility     Facility?            @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  partnerId    String?
+  partner      PartnerOrganisation? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  categoryCode String?
+  percentBps   Int                  @default(0)
+  fixedKobo    Int                  @default(0)
+  startsAt     DateTime?
+  endsAt       DateTime?
+  active       Boolean              @default(true)
+  note         String?
+  createdAt    DateTime             @default(now())
+
+  @@map("commission_rule")
+}
+
+model Transaction {
+  id               String               @id @default(cuid())
+  reference        String               @unique
+  purpose          String // APPOINTMENT | SUBSCRIPTION | PRODUCT_ORDER
+  method           String // PLATFORM | DIRECT | FREE
+  userId           String
+  user             User                 @relation(fields: [userId], references: [id])
+  facilityId       String?
+  facility         Facility?            @relation(fields: [facilityId], references: [id])
+  partnerId        String?
+  partner          PartnerOrganisation? @relation(fields: [partnerId], references: [id])
+  appointmentId    String?
+  appointment      Appointment?         @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  subscriptionId   String?
+  subscription     Subscription?        @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  orderId          String?
+  order            ProductOrder?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  description      String
+  // For subscriptions: what to activate once paid.
+  intent           Json?
+  currency         String               @default("NGN")
+  amountKobo       Int
+  discountId       String?
+  discountKobo     Int                  @default(0)
+  commissionKobo   Int                  @default(0)
+  // Amount less commission: what TakeHealth owes the provider.
+  payableKobo      Int                  @default(0)
+  commissionRuleId String?
+  refundedKobo     Int                  @default(0)
+  // PENDING | SUCCESS | FAILED | MISMATCH | PARTIALLY_REFUNDED | REFUNDED | REVERSED
+  status           String               @default("PENDING")
+  gateway          String?
+  gatewayId        String?
+  checkoutUrl      String?
+  failureReason    String?
+  // Paid, but someone must look at it (for example, the visit was already cancelled).
+  attention        String?
+  receiptNumber    String?              @unique
+  paidAt           DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  refunds Refund[]
+  ledger  LedgerEntry[]
+
+  @@index([userId, createdAt])
+  @@index([facilityId, createdAt])
+  @@index([partnerId, createdAt])
+  @@index([status, createdAt])
+  @@map("transaction")
+}
+
+// Every webhook we accept. The unique key stops one being applied twice.
+model PaymentEvent {
+  id        String   @id @default(cuid())
+  gateway   String
+  eventKey  String   @unique
+  type      String
+  reference String?
+  outcome   String?
+  createdAt DateTime @default(now())
+
+  @@index([reference])
+  @@map("payment_event")
+}
+
+model Refund {
+  id                 String      @id @default(cuid())
+  transactionId      String
+  transaction        Transaction @relation(fields: [transactionId], references: [id])
+  amountKobo         Int
+  commissionBackKobo Int         @default(0)
+  reason             String
+  kind               String      @default("REFUND") // REFUND | REVERSAL
+  status             String      @default("PENDING") // PENDING | PROCESSED | FAILED
+  gatewayId          String?
+  requestedBy        String
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  @@index([transactionId])
+  @@map("refund")
+}
+
+// What TakeHealth owes a provider is the sum of entries not yet in a settlement.
+model LedgerEntry {
+  id            String               @id @default(cuid())
+  facilityId    String?
+  facility      Facility?            @relation(fields: [facilityId], references: [id])
+  partnerId     String?
+  partner       PartnerOrganisation? @relation(fields: [partnerId], references: [id])
+  transactionId String
+  transaction   Transaction          @relation(fields: [transactionId], references: [id])
+  refundId      String?
+  type          String // SALE | COMMISSION | REFUND | COMMISSION_BACK | REFUND_FAILED
+  amountKobo    Int // positive = owed to the provider
+  settlementId  String?
+  settlement    Settlement?          @relation(fields: [settlementId], references: [id])
+  createdAt     DateTime             @default(now())
+
+  @@index([facilityId, settlementId])
+  @@index([partnerId, settlementId])
+  @@map("ledger_entry")
+}
+
+model Settlement {
+  id            String               @id @default(cuid())
+  reference     String               @unique
+  facilityId    String?
+  facility      Facility?            @relation(fields: [facilityId], references: [id])
+  partnerId     String?
+  partner       PartnerOrganisation? @relation(fields: [partnerId], references: [id])
+  amountKobo    Int
+  status        String               @default("PENDING") // PENDING | PAID | CANCELLED
+  bankReference String?
+  createdBy     String
+  paidBy        String?
+  paidAt        DateTime?
+  createdAt     DateTime             @default(now())
+
+  entries LedgerEntry[]
+
+  @@map("settlement")
+}
+
+// ─── Insurance ───────────────────────────────────────────────────────────────
+
+model InsurancePlan {
+  id          String              @id @default(cuid())
+  partnerId   String
+  partner     PartnerOrganisation @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  name        String
+  code        String?
+  description String?
+  coverage    String[]            @default([])
+  active      Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+
+  members ClientInsurance[]
+
+  @@map("insurance_plan")
+}
+
+// Shown to the public only when VERIFIED, with evidence on record, and in date.
+model NetworkMembership {
+  id                  String              @id @default(cuid())
+  partnerId           String
+  partner             PartnerOrganisation @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  facilityId          String
+  facility            Facility            @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  accreditationNumber String?
+  evidence            String?
+  expiresAt           DateTime?
+  status              String              @default("PENDING") // PENDING | VERIFIED | REJECTED | ENDED
+  verifiedBy          String?
+  verifiedAt          DateTime?
+  createdAt           DateTime            @default(now())
+
+  @@unique([partnerId, facilityId])
+  @@map("network_membership")
+}
+
+model ClientInsurance {
+  id           String              @id @default(cuid())
+  userId       String
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partnerId    String
+  partner      PartnerOrganisation @relation(fields: [partnerId], references: [id])
+  planId       String?
+  plan         InsurancePlan?      @relation(fields: [planId], references: [id], onDelete: SetNull)
+  memberNumber String
+  holderName   String
+  validUntil   DateTime?
+  status       String              @default("UNVERIFIED") // UNVERIFIED | VERIFIED | REJECTED
+  reviewNote   String?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  eligibility EligibilityCheck[]
+  claims      InsuranceClaim[]
+
+  @@unique([userId, partnerId])
+  @@map("client_insurance")
+}
+
+model EligibilityCheck {
+  id                String          @id @default(cuid())
+  clientInsuranceId String
+  clientInsurance   ClientInsurance @relation(fields: [clientInsuranceId], references: [id], onDelete: Cascade)
+  facilityId        String
+  facility          Facility        @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  service           String
+  status            String          @default("PENDING") // PENDING | ELIGIBLE | NOT_ELIGIBLE
+  note              String?
+  requestedBy       String
+  decidedBy         String?
+  decidedAt         DateTime?
+  createdAt         DateTime        @default(now())
+
+  @@map("eligibility_check")
+}
+
+model InsuranceClaim {
+  id                String              @id @default(cuid())
+  reference         String              @unique
+  partnerId         String
+  partner           PartnerOrganisation @relation(fields: [partnerId], references: [id])
+  facilityId        String
+  facility          Facility            @relation(fields: [facilityId], references: [id])
+  clientInsuranceId String
+  clientInsurance   ClientInsurance     @relation(fields: [clientInsuranceId], references: [id])
+  appointmentId     String?
+  appointment       Appointment?        @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  amountKobo        Int
+  approvedKobo      Int?
+  status            String              @default("SUBMITTED") // SUBMITTED | IN_REVIEW | APPROVED | REJECTED | PAID
+  note              String?
+  decidedBy         String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@map("insurance_claim")
+}
+
+// ─── Merchants ───────────────────────────────────────────────────────────────
+
+model Product {
+  id          String              @id @default(cuid())
+  partnerId   String
+  partner     PartnerOrganisation @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  name        String
+  category    String // MEDICAL_EQUIPMENT | WELLNESS
+  description String?
+  priceKobo   Int
+  stock       Int                 @default(0)
+  status      String              @default("PENDING_REVIEW") // PENDING_REVIEW | ACTIVE | REJECTED | HIDDEN
+  reviewNote  String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  orderItems ProductOrderItem[]
+
+  @@index([status, category])
+  @@map("product")
+}
+
+model ProductOrder {
+  id              String              @id @default(cuid())
+  reference       String              @unique
+  userId          String
+  user            User                @relation(fields: [userId], references: [id])
+  partnerId       String
+  partner         PartnerOrganisation @relation(fields: [partnerId], references: [id])
+  totalKobo       Int
+  deliveryName    String
+  deliveryPhone   String
+  deliveryAddress String
+  // PENDING_PAYMENT | PAID | SHIPPED | DELIVERED | CANCELLED | REFUNDED
+  status          String              @default("PENDING_PAYMENT")
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  items        ProductOrderItem[]
+  transactions Transaction[]
+
+  @@map("product_order")
+}
+
+model ProductOrderItem {
+  id            String       @id @default(cuid())
+  orderId       String
+  order         ProductOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId     String?
+  product       Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+  name          String
+  unitPriceKobo Int
+  quantity      Int
+
+  @@map("product_order_item")
 }

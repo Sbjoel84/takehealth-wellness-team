@@ -16,6 +16,11 @@ import {
   Activity,
   MessageSquare,
   Smartphone,
+  Building2,
+  ShieldCheck,
+  Wallet,
+  ListChecks,
+  History,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -33,6 +38,11 @@ const menuItems = [
   { path: "/admin/app-inbox", icon: Smartphone, label: "App inbox" },
   { path: "/admin/appointments", icon: Calendar, label: "Appointments" },
   { path: "/admin/providers", icon: Stethoscope, label: "Providers" },
+  { path: "/admin/facilities", icon: Building2, label: "Facilities" },
+  { path: "/admin/organisations", icon: ShieldCheck, label: "Insurers & merchants" },
+  { path: "/admin/money", icon: Wallet, label: "Payments & plans" },
+  { path: "/admin/facility-rules", icon: ListChecks, label: "Facility rules" },
+  { path: "/admin/audit", icon: History, label: "Audit log" },
   { path: "/admin/progress", icon: Activity, label: "Progress" },
   { path: "/admin/communications", icon: MessageSquare, label: "Messages" },
   { path: "/admin/documents", icon: FileText, label: "Documents" },

@@ -244,6 +244,9 @@
                    <ArrowRight className="ml-2 w-5 h-5" />
                  </Link>
                </Button>
+               <Button size="lg" variant="secondary" asChild>
+                 <Link to="/partner">Register a Facility</Link>
+               </Button>
                <Button
                  size="lg"
                  variant="outline"

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Outlet } from "react-router-dom";
+import { Loading } from "@/components/ecosystem/common";
 import AdminSidebar, { AdminHeader } from "./AdminSidebar";
 
 const AdminLayout = () => {
@@ -16,7 +17,9 @@ const AdminLayout = () => {
       {/* Main Content */}
       <div className="lg:pl-64 pt-16 lg:pt-0">
         <main className="min-h-screen">
-          <Outlet />
+          <Suspense fallback={<Loading />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

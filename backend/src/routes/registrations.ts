@@ -288,28 +288,29 @@ router.post("/:id/approve", requireAdmin, async (req: Request, res: Response): P
     const lastName = nameParts.slice(1).join(" ") || "-";
 
     let patient = await prisma.patient.findUnique({ where: { userId: user.id } });
-    if (!patient) {
-      patient = await prisma.patient.create({
-        data: {
-          userId: user.id,
-          registrationId: reg.id,
-          firstName,
-          lastName,
-          email: reg.email,
-          phone: reg.phone,
-          dateOfBirth: reg.dateOfBirth ? new Date(reg.dateOfBirth) : null,
-          gender: reg.gender?.toUpperCase() || "NOT_SPECIFIED",
-          maritalStatus: reg.maritalStatus?.toUpperCase() || "NOT_SPECIFIED",
-          allergies: reg.allergies ? reg.allergies.split(",").map((a) => a.trim()) : [],
-          medicalHistory: reg.medicalHistory || null,
-          emergencyContactName: reg.emergencyContact || null,
-          emergencyContactPhone: reg.emergencyPhone || null,
-          address: reg.address || null,
-          serviceType: reg.serviceType || null,
-          planId: reg.planId || null,
-          status: "ACTIVE",
-        },
-      });
+    // Someone who booked a facility before approval already has a record, marked PENDING.
+    if (!patient || patient.status === "PENDING") {
+      const details = {
+        registrationId: reg.id,
+        firstName,
+        lastName,
+        email: reg.email,
+        phone: reg.phone,
+        dateOfBirth: reg.dateOfBirth ? new Date(reg.dateOfBirth) : null,
+        gender: reg.gender?.toUpperCase() || "NOT_SPECIFIED",
+        maritalStatus: reg.maritalStatus?.toUpperCase() || "NOT_SPECIFIED",
+        allergies: reg.allergies ? reg.allergies.split(",").map((a) => a.trim()) : [],
+        medicalHistory: reg.medicalHistory || null,
+        emergencyContactName: reg.emergencyContact || null,
+        emergencyContactPhone: reg.emergencyPhone || null,
+        address: reg.address || null,
+        serviceType: reg.serviceType || null,
+        planId: reg.planId || null,
+        status: "ACTIVE",
+      };
+      patient = patient
+        ? await prisma.patient.update({ where: { id: patient.id }, data: details })
+        : await prisma.patient.create({ data: { userId: user.id, ...details } });
     }
 
     // ── 3. Finalise the registration (and destroy the stored password) ──────

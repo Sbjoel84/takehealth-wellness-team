@@ -9,6 +9,7 @@ const navLinks = [
   { label: "Home", href: "/" },
   { label: "About", href: "/about" },
   { label: "Services", href: "/services" },
+  { label: "Facilities", href: "/facilities" },
   { label: "Health360+", href: "/health360" },
   { label: "News & Events", href: "/news" },
   { label: "Contact", href: "/contact" },

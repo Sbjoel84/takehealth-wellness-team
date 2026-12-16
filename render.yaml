@@ -41,6 +41,9 @@ services:
       # Generate with: openssl rand -base64 32
       - key: BETTER_AUTH_SECRET
         sync: false
+      # Turns on online payment. Leave unset to offer only payment at the facility.
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
 
 # To let Render create and manage the database, uncomment this block and change
 # the DATABASE_URL env var above to:
