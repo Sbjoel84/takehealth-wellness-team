@@ -48,7 +48,10 @@ Base URL: `https://takehealth-wellness-team-backend.onrender.com`
 | Sign in | `POST /api/auth/sign-in/email` | Body: `email`, `password`. Returns `token` and `user`. |
 | Send data | `POST /api/app/sync` | Needs the token. Body: `{ "items": [...] }`, up to 100 items. Each has `kind`, `ref`, `capturedAt` and `data`. |
 | Buy a plan | `POST /api/app/plan-orders` | Needs the token. See "Buying a plan" below. |
-| Load the user's data | `GET /api/app/state` | Needs the token. Returns registration status, sent items, visit status and activity. |
+| Load the user's data | `GET /api/app/state` | Needs the token. Returns registration status, sent items, visit status and activity. Also `visits` (arranged by the team on the website), `record` (details given to the website) and `unreadMessages`. |
+| Messages with the team | `GET` and `POST /api/me/messages` | Needs the token. Send `{ "content" }`. Reading marks the team's messages as read. |
+| Documents | `GET` and `POST /api/me/documents` | Needs the token. Send `title`, `type`, `fileName`, `mimeType` and `data` (base64). Open one at `/api/me/documents/{id}/file`. |
+| Facilities, bookings and payments | `/api/directory` and `/api/client` | Every endpoint is described at `/api/docs` on the API. |
 
 Send the token as `Authorization: Bearer <token>`. Also send `Origin: takehealth://` on every request, because sign-in can be refused without it. The exact shape of each item is in `backend/src/lib/submissions.ts` on the `main` branch.
 

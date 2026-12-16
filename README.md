@@ -38,6 +38,13 @@ npm run check                   # types, lint, tests and build
 cd backend && npm run build
 ```
 
+The API tests need an empty PostgreSQL database with "test" in its name. **They erase it.**
+
+```sh
+cd backend
+TEST_DATABASE_URL=postgresql://postgres@localhost:5432/takehealth_test npm test
+```
+
 Commit `package-lock.json` whenever it changes. The hosts install from it.
 
 ## Deploy the website (Render)
@@ -75,6 +82,7 @@ The API address is set in [src/services/api.ts](src/services/api.ts), not in a v
 | `BETTER_AUTH_SECRET` | Yes | Signs sessions. Generate with `openssl rand -base64 32` |
 | `BETTER_AUTH_URL` | Yes | Public address of the API |
 | `FRONTEND_URL` | No | Extra website addresses allowed to use the API, separated by commas |
+| `PAYSTACK_SECRET_KEY` | No | Turns on online payment for facility bookings and subscriptions. Off when unset |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | First time | Creates the admin login at start-up. Remove the password after signing in |
 
 The database structure is updated from `backend/prisma/schema.prisma` at each start.
