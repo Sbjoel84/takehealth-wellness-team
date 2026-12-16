@@ -23,7 +23,8 @@ const Login = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: { pathname: string } })?.from?.pathname;
+  const origin = (location.state as { from?: { pathname: string; search?: string } })?.from;
+  const from = origin && origin.pathname + (origin.search ?? "");
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData((prev) => ({

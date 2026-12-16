@@ -9,6 +9,25 @@ import PrivateRoute from "./components/auth/PrivateRoute";
 import ClientRoute from "./components/auth/ClientRoute";
 import { AuthProvider } from "./hooks/useAuth";
 
+// The facility marketplace loads only when someone opens it.
+const FacilityDirectory = lazy(() => import("./pages/facilities/FacilityDirectory"));
+const FacilityProfilePage = lazy(() => import("./pages/facilities/FacilityProfilePage"));
+const PlansPage = lazy(() => import("./pages/PlansPage"));
+const Marketplace = lazy(() => import("./pages/Marketplace"));
+const CarePage = lazy(() => import("./pages/client/CarePage"));
+const PaymentReturn = lazy(() => import("./pages/client/PaymentPages").then((m) => ({ default: m.PaymentReturn })));
+const PaymentDetail = lazy(() => import("./pages/client/PaymentPages").then((m) => ({ default: m.PaymentDetail })));
+const PartnerHome = lazy(() => import("./pages/partner/PartnerHome"));
+const FacilityWorkspace = lazy(() => import("./pages/partner/FacilityWorkspace"));
+const OrganisationWorkspace = lazy(() => import("./pages/partner/OrganisationWorkspace"));
+const FacilityList = lazy(() => import("./pages/admin/Facilities").then((m) => ({ default: m.FacilityList })));
+const FacilityReview = lazy(() => import("./pages/admin/Facilities").then((m) => ({ default: m.FacilityReview })));
+const OrganisationList = lazy(() => import("./pages/admin/Organisations").then((m) => ({ default: m.OrganisationList })));
+const OrganisationReview = lazy(() => import("./pages/admin/Organisations").then((m) => ({ default: m.OrganisationReview })));
+const Money = lazy(() => import("./pages/admin/Money"));
+const OnboardingSettings = lazy(() => import("./pages/admin/OnboardingSettings"));
+const AuditLog = lazy(() => import("./pages/admin/AuditLog"));
+
 // Each page is downloaded when it is first opened, so visitors never load the admin area.
 const About = lazy(() => import("./pages/About"));
 const Services = lazy(() => import("./pages/Services"));
@@ -81,9 +100,21 @@ const App = () => (
         <Route path="/careers" element={<Careers />} />
         <Route path="/get-started" element={<GetStarted />} />
 
+        {/* Facility marketplace: public */}
+        <Route path="/facilities" element={<FacilityDirectory />} />
+        <Route path="/facilities/:id" element={<FacilityProfilePage />} />
+        <Route path="/plans" element={<PlansPage />} />
+        <Route path="/marketplace" element={<Marketplace />} />
+        <Route path="/payments/return" element={<PaymentReturn />} />
+        <Route path="/partner" element={<PartnerHome />} />
+
         {/* Client Portal — protected, clients only */}
         <Route element={<ClientRoute />}>
           <Route path="/portal" element={<PortalDashboard />} />
+          <Route path="/portal/care" element={<CarePage />} />
+          <Route path="/portal/payments/:reference" element={<PaymentDetail />} />
+          <Route path="/partner/facilities/:id" element={<FacilityWorkspace />} />
+          <Route path="/partner/organisations/:id" element={<OrganisationWorkspace />} />
         </Route>
 
         {/* Admin Dashboard Routes — protected */}
@@ -102,6 +133,13 @@ const App = () => (
             <Route path="communications" element={<CommunicationHub />} />
             <Route path="documents" element={<DocumentsPage />} />
             <Route path="settings" element={<Settings />} />
+            <Route path="facilities" element={<FacilityList />} />
+            <Route path="facilities/:id" element={<FacilityReview />} />
+            <Route path="organisations" element={<OrganisationList />} />
+            <Route path="organisations/:id" element={<OrganisationReview />} />
+            <Route path="money" element={<Money />} />
+            <Route path="facility-rules" element={<OnboardingSettings />} />
+            <Route path="audit" element={<AuditLog />} />
           </Route>
         </Route>
         

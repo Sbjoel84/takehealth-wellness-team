@@ -5,6 +5,7 @@ import { format, formatDistanceToNow, isAfter } from "date-fns";
 import {
   CalendarClock, CheckCircle2, ClipboardList, FileText, MapPin, MessageSquare, Stethoscope,
   UserRound, XCircle, CalendarPlus, RefreshCw, Sparkles, Clock,
+  Building2, CreditCard, Package, ShieldCheck,
 } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
 import { MessageThread } from "@/components/MessageThread";
@@ -54,6 +55,15 @@ const ACTIVITY_ICONS: Record<string, typeof CheckCircle2> = {
   APPOINTMENT_COMPLETED: CheckCircle2,
   DOCUMENT_SHARED: FileText,
   DOCUMENT_VERIFIED: CheckCircle2,
+  PAYMENT_RECEIVED: CreditCard,
+  PAYMENT_REFUNDED: CreditCard,
+  SUBSCRIPTION_REMINDER: Sparkles,
+  SUBSCRIPTION_UPDATED: Sparkles,
+  APPLICATION_UPDATED: Building2,
+  LICENCE_REMINDER: Building2,
+  BOOKING_RECEIVED: CalendarPlus,
+  ORDER_UPDATED: Package,
+  INSURANCE_UPDATED: ShieldCheck,
 };
 
 function serviceLabel(serviceType?: string | null) {
@@ -149,6 +159,24 @@ const PortalDashboard = () => {
             Refresh
           </Button>
         </motion.div>
+
+        <div className="flex flex-wrap gap-2 mb-8">
+          <Button asChild size="sm">
+            <Link to="/facilities">Find a facility</Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/portal/care">Bookings and payments</Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/portal/care?tab=plan">My plan</Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/portal/care?tab=insurance">Insurance</Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/partner">My facility</Link>
+          </Button>
+        </div>
 
         {error && !loading && (
           <Card className="mb-8 border-destructive/40">

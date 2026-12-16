@@ -21,6 +21,17 @@ import { publicCatalog } from "./lib/catalog.js";
 import { isOriginAllowed } from "./lib/origins.js";
 import { secureStoredPasswords, setUpAdmin } from "./lib/accounts.js";
 import { prisma } from "./db.js";
+import directoryRouter from "./routes/directory.js";
+import clientRouter from "./routes/client.js";
+import partnerRouter from "./routes/partner.js";
+import organisationsRouter from "./routes/organisations.js";
+import adminRouter from "./routes/admin.js";
+import adminMoneyRouter from "./routes/adminMoney.js";
+import webhooksRouter from "./routes/webhooks.js";
+import swaggerUi from "swagger-ui-express";
+import { openapi } from "./lib/openapi.js";
+import { ensureReferenceData } from "./lib/reference.js";
+import { scheduleJobs } from "./lib/jobs.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -49,6 +60,9 @@ app.all("/api/auth/sign-up/*", (_req, res) => {
 
 // Better Auth must be mounted BEFORE express.json() so it can parse its own body
 app.all("/api/auth/*", toNodeHandler(auth));
+
+// Signed over the raw bytes, so it also comes before express.json()
+app.use("/api/webhooks", webhooksRouter);
 
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
@@ -93,6 +107,19 @@ app.use("/api/appointments", appointmentsRouter);
 app.use("/api/health-service-providers", providersRouter);
 app.use("/api/dashboard", dashboardRouter);
 
+// Facility ecosystem
+app.use("/api/directory", directoryRouter);
+app.use("/api/client", clientRouter);
+app.use("/api/partner/organisations", organisationsRouter);
+app.use("/api/partner", partnerRouter);
+app.use("/api/admin/money", adminMoneyRouter);
+app.use("/api/admin", adminRouter);
+
+// API documentation
+const spec = openapi();
+app.get("/api-json", (_req, res) => res.json(spec));
+app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(spec, { customSiteTitle: "TakeHealth API" }));
+
 // 404 handler
 app.use((_req, res) => {
   res.status(404).json({ message: "Route not found" });
@@ -107,6 +134,13 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
 // Neither may stop the server from starting.
 await secureStoredPasswords().catch((err) => console.error("Securing passwords failed:", err));
 await setUpAdmin().catch((err) => console.error("Admin set-up failed:", err));
+// Starting lists (categories, requirements, plans), added once to a new database.
+try {
+  await ensureReferenceData();
+} catch (err) {
+  console.error("Could not add the starting lists:", (err as Error).message);
+}
+scheduleJobs();
 
 app.listen(PORT, () => {
   console.log(`TakeHealth API running on port ${PORT}`);

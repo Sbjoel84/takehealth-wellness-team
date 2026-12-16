@@ -19,6 +19,10 @@ const footerLinks = {
     { label: "Careers", href: "/careers" },
     { label: "Newsroom", href: "/news" },
     { label: "Partner With Us", href: "/partners" },
+    { label: "Find a Facility", href: "/facilities" },
+    { label: "Equipment & Products", href: "/marketplace" },
+    { label: "Plans", href: "/plans" },
+    { label: "Register Your Facility", href: "/partner" },
   ],
   support: [
     // Opens the client portal, the admin area or the sign-in page, whichever applies.
