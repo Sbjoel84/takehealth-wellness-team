@@ -742,8 +742,12 @@ model Transaction {
   refundedKobo     Int                  @default(0)
   // PENDING | SUCCESS | FAILED | MISMATCH | PARTIALLY_REFUNDED | REFUNDED | REVERSED
   status           String               @default("PENDING")
+  // "paystack", or "transfer" for a bank transfer a person at TakeHealth confirms.
   gateway          String?
+  // The payment provider's id, or the bank's reference for a transfer.
   gatewayId        String?
+  // When the client sent the receipt for a bank transfer.
+  proofSentAt      DateTime?
   checkoutUrl      String?
   failureReason    String?
   // Paid, but someone must look at it (for example, the visit was already cancelled).
@@ -755,12 +759,25 @@ model Transaction {
 
   refunds Refund[]
   ledger  LedgerEntry[]
+  proof   PaymentProof?
 
   @@index([userId, createdAt])
   @@index([facilityId, createdAt])
   @@index([partnerId, createdAt])
   @@index([status, createdAt])
   @@map("transaction")
+}
+
+// Apart from the payment, so that listing payments never loads the files.
+model PaymentProof {
+  transactionId String      @id
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  fileName      String
+  mimeType      String
+  data          Bytes
+  createdAt     DateTime    @default(now())
+
+  @@map("payment_proof")
 }
 
 // Every webhook we accept. The unique key stops one being applied twice.

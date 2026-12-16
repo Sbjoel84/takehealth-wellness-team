@@ -57,6 +57,7 @@ const ACTIVITY_ICONS: Record<string, typeof CheckCircle2> = {
   DOCUMENT_VERIFIED: CheckCircle2,
   PAYMENT_RECEIVED: CreditCard,
   PAYMENT_REFUNDED: CreditCard,
+  PAYMENT_PROBLEM: CreditCard,
   SUBSCRIPTION_REMINDER: Sparkles,
   SUBSCRIPTION_UPDATED: Sparkles,
   APPLICATION_UPDATED: Building2,

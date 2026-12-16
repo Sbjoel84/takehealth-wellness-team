@@ -2,8 +2,9 @@ import type { Transaction } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { audit } from "./audit.js";
+import { payment as bankAccount } from "./catalog.js";
 import { HttpError, text, type Actor, type apiGroup } from "./http.js";
-import { startPayment } from "./payments.js";
+import { startPayment, TRANSFER } from "./payments.js";
 import { currentSubscription, CYCLES, quote, type Subject } from "./subscriptions.js";
 
 /** A payment as the person who made it may see it. Commission stays between TakeHealth and the provider. */
@@ -26,6 +27,12 @@ export function transactionView(
     currency: t.currency,
     status: t.status,
     checkoutUrl: t.status === "PENDING" ? t.checkoutUrl : null,
+    byTransfer: t.gateway === TRANSFER,
+    // Where to send the money, while a bank transfer is still to be made or checked.
+    transfer:
+      t.gateway === TRANSFER && ["PENDING", "FAILED", "MISMATCH"].includes(t.status)
+        ? { ...bankAccount, proofSentAt: t.proofSentAt, declinedBecause: t.failureReason }
+        : null,
     receiptNumber: t.receiptNumber,
     paidAt: t.paidAt,
     createdAt: t.createdAt,

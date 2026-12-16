@@ -4,7 +4,8 @@ import { audit, lock } from "../lib/audit.js";
 import { book, bookingInclude, fmtWhen, notifyStaff, publicFacility, reschedule } from "../lib/facilities.js";
 import { apiGroup, day, filled, HttpError, reference, text, type Actor } from "../lib/http.js";
 import { live } from "../lib/onboarding.js";
-import { confirmPayment, openPayment, platformPaymentsReady, startPayment } from "../lib/payments.js";
+import { confirmPayment, openPayment, platformPaymentsReady, saveProof, startPayment } from "../lib/payments.js";
+import { readFile } from "../lib/receipts.js";
 import { subscriptionEndpoints, transactionView } from "../lib/shared.js";
 
 // A signed-in person's own bookings, payments, plan, insurance and orders. Every query is
@@ -16,13 +17,18 @@ const instant = z.iso.datetime({ offset: true }).transform((v) => new Date(v));
 
 /* ---------------- bookings ---------------- */
 
+/** Payments whose receipt TakeHealth is checking. */
+const receiptSent = { where: { status: "PENDING", proofSentAt: { not: null } }, select: { id: true } } as const;
+
 api.get("/bookings", { summary: "My facility bookings" }, async ({ user }) => ({
-  data: await prisma.appointment.findMany({
-    where: { userId: user.id, facilityId: { not: null } },
-    include: bookingInclude,
-    orderBy: { scheduledAt: "desc" },
-    take: 200,
-  }),
+  data: (
+    await prisma.appointment.findMany({
+      where: { userId: user.id, facilityId: { not: null } },
+      include: { ...bookingInclude, transactions: receiptSent },
+      orderBy: { scheduledAt: "desc" },
+      take: 200,
+    })
+  ).map(({ transactions, ...b }) => ({ ...b, checkingPayment: transactions.length > 0 })),
 }));
 
 const ownBooking = async (user: Actor, id: string) => {
@@ -53,7 +59,7 @@ api.post(
 
 api.post(
   "/bookings/:id/pay",
-  { summary: "Open the payment page for a booking", body: z.object({ fromApp }) },
+  { summary: "Bank details, or the payment page, for a booking", body: z.object({ fromApp }) },
   async ({ user, params, body }) => {
     const b = await ownBooking(user, params.id!);
     if (b.paymentMethod !== "PLATFORM" || !b.priceKobo) {
@@ -131,7 +137,7 @@ api.get("/payments", { summary: "My payment history" }, async ({ user }) => {
     orderBy: { createdAt: "desc" },
     take: 200,
   });
-  return { data: rows.map(transactionView) };
+  return { data: rows.map((t) => transactionView(t)) };
 });
 
 const ownPayment = async (user: Actor, ref: string) => {
@@ -159,6 +165,21 @@ api.post(
     await ownPayment(user, params.reference!);
     await confirmPayment(params.reference!);
     return transactionView(await ownPayment(user, params.reference!));
+  },
+);
+
+api.post(
+  "/payments/:reference/receipt",
+  {
+    summary: "Send the receipt for a bank transfer, as base64",
+    body: z.object({ fileName: z.string(), mimeType: z.string(), data: z.string() }),
+  },
+  async ({ user, params, body }) => {
+    const t = await ownPayment(user, params.reference!);
+    const { file, error, status } = readFile(body, "receipt");
+    if (!file) throw new HttpError(status, error, "INVALID");
+    await saveProof(t.id, file);
+    return transactionView(await ownPayment(user, t.reference));
   },
 );
 
@@ -264,12 +285,14 @@ const orderInclude = {
 };
 
 api.get("/orders", { summary: "My product orders" }, async ({ user }) => ({
-  data: await prisma.productOrder.findMany({
-    where: { userId: user.id },
-    include: orderInclude,
-    orderBy: { createdAt: "desc" },
-    take: 200,
-  }),
+  data: (
+    await prisma.productOrder.findMany({
+      where: { userId: user.id },
+      include: { ...orderInclude, transactions: receiptSent },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    })
+  ).map(({ transactions, ...o }) => ({ ...o, checkingPayment: transactions.length > 0 })),
 }));
 
 api.post(
@@ -332,7 +355,7 @@ const ownOrder = async (user: Actor, id: string) => {
 
 api.post(
   "/orders/:id/pay",
-  { summary: "Open the payment page for an order", body: z.object({ fromApp }) },
+  { summary: "Bank details, or the payment page, for an order", body: z.object({ fromApp }) },
   async ({ user, params, body }) => {
     const order = await ownOrder(user, params.id!);
     if (order.status !== "PENDING_PAYMENT") throw new HttpError(409, "This order doesn't need paying for.");

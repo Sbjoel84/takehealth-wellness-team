@@ -3,15 +3,19 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { logActivity } from "../lib/activity.js";
 import { audit, lock } from "../lib/audit.js";
-import { gateway } from "../lib/gateway.js";
-import { apiGroup, day, filled, flag, HttpError, kobo, meta, paging, skipTake, text } from "../lib/http.js";
+import { lateNote } from "../lib/facilities.js";
+import { apiGroup, day, filled, flag, HttpError, kobo, meta, paging, SENT, skipTake, text } from "../lib/http.js";
 import { runJobs } from "../lib/jobs.js";
+import { sendFile } from "../lib/receipts.js";
 import {
   confirmPayment,
+  confirmTransfer,
   createSettlement,
+  declineTransfer,
   naira,
   refundPayment,
   reversePayment,
+  TRANSFER,
   type Payee,
 } from "../lib/payments.js";
 import { CYCLES, DAY, ENFORCED, entitlements, refreshStatuses } from "../lib/subscriptions.js";
@@ -225,7 +229,6 @@ api.get("/commission", { summary: "Commission rules" }, async () => ({
     include: { facility: { select: { name: true } }, partner: { select: { name: true } } },
     orderBy: [{ active: "desc" }, { createdAt: "desc" }],
   }),
-  onlinePayment: !!gateway(),
 }));
 
 api.post(
@@ -275,10 +278,17 @@ api.patch("/commission/:id", { ...CHANGE, summary: "Turn a commission rule on or
 
 /* ---------------- payments ---------------- */
 
-const cancelledButPaid: Prisma.TransactionWhereInput = {
-  method: "PLATFORM",
-  status: { in: ["SUCCESS", "PARTIALLY_REFUNDED"] },
-  appointment: { status: "CANCELLED" },
+/** Transfers waiting to be checked, flagged payments, and paid visits that were cancelled. */
+const needsPerson: Prisma.TransactionWhereInput = {
+  OR: [
+    { attention: { not: null } },
+    { gateway: TRANSFER, status: "PENDING", proofSentAt: { not: null } },
+    {
+      method: "PLATFORM",
+      status: { in: ["SUCCESS", "PARTIALLY_REFUNDED"] },
+      appointment: { status: "CANCELLED" },
+    },
+  ],
 };
 
 api.get(
@@ -301,7 +311,7 @@ api.get(
       ...(q.method ? { method: q.method } : {}),
       ...(between(q) ? { createdAt: between(q) } : {}),
       AND: [
-        q.attention ? { OR: [{ attention: { not: null } }, cancelledButPaid] } : {},
+        q.attention ? needsPerson : {},
         q.search
           ? {
               OR: [
@@ -346,8 +356,39 @@ api.post("/transactions/:id/verify", { summary: "Check a payment with the provid
 
 api.post(
   "/transactions/:id/refund",
-  { ...CHANGE, summary: "Refund all or part of a payment", body: z.object({ amountKobo: kobo.min(1), reason: filled(500) }) },
-  ({ user, params, body }) => refundPayment(user, params.id!, body.amountKobo, body.reason),
+  {
+    ...CHANGE,
+    summary: "Refund all or part of a payment. For a bank transfer, record the money sent back.",
+    body: z.object({ amountKobo: kobo.min(1), reason: filled(500), bankReference: text(120).optional() }),
+  },
+  ({ user, params, body }) => refundPayment(user, params.id!, body.amountKobo, body.reason, body.bankReference),
+);
+
+api.get("/transactions/:id/receipt", { summary: "Open the receipt for a bank transfer" }, async ({ params, res }) => {
+  const proof = await prisma.paymentProof.findUnique({ where: { transactionId: params.id } });
+  if (!proof) throw new HttpError(404, "No receipt has been sent.");
+  sendFile(res, proof);
+  return SENT;
+});
+
+api.post(
+  "/transactions/:id/received",
+  {
+    ...CHANGE,
+    summary: "Confirm a bank transfer has reached TakeHealth's account",
+    body: z.object({ amountKobo: kobo.min(1), bankReference: filled(120) }),
+  },
+  async ({ user, params, body }) => {
+    const { appointmentId } = await findPayment(params.id!);
+    const note = appointmentId ? await lateNote(appointmentId) : null;
+    return { status: (await confirmTransfer(user, params.id!, body, note)).status };
+  },
+);
+
+api.post(
+  "/transactions/:id/decline",
+  { ...CHANGE, summary: "Say a bank transfer hasn't arrived. The client can send another receipt.", body: z.object({ reason: filled(500) }) },
+  ({ user, params, body }) => declineTransfer(user, params.id!, body.reason),
 );
 
 api.post(
@@ -495,7 +536,7 @@ api.get("/reconciliation", { summary: "Totals for a period, and anything that do
       select: { id: true, reference: true, amountKobo: true, description: true, createdAt: true },
       take: 100,
     }),
-    prisma.transaction.count({ where: { OR: [{ attention: { not: null } }, cancelledButPaid] } }),
+    prisma.transaction.count({ where: needsPerson }),
     prisma.transaction.findMany({
       where: { ...paid, method: "PLATFORM", purpose: { not: "SUBSCRIPTION" } },
       select: {

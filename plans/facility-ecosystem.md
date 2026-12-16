@@ -8,7 +8,7 @@ Written after inspecting this repository and the mobile app (`takehealth-app/mob
 | --- | --- | --- |
 | NestJS API | Express 4 + Prisma 5 + Better Auth, in `backend/` | Extend it. A second backend would split the data. |
 | Swagger documentation | None | Generated from the route definitions, at `/api/docs` and `/api-json` |
-| An approved payment provider | None. Clients pay by bank transfer and upload a receipt | Gateway interface with a Paystack adapter. Off until keys are set |
+| An approved payment provider | None. Clients pay by bank transfer and upload a receipt | The same bank transfer: the client sends a receipt and an administrator confirms the money. A Paystack adapter takes over if its key is set |
 | Prisma migrations | None. Production runs `prisma db push` at start | Additive changes only; SQL for review in `backend/prisma/sql/` |
 
 ## Reused
@@ -24,7 +24,7 @@ Written after inspecting this repository and the mobile app (`takehealth-app/mob
 `FacilityCategory`, `OnboardingRequirement`, `Facility`, `FacilityStaff`, `FacilityService`, `PartnerOrganisation`,
 `OnboardingDocument`, `AuditLog`, `PlatformSetting`, `Plan`, `PlanPrice`, `Discount`, `Subscription`, `CommissionRule`,
 `Transaction`, `PaymentEvent`, `Refund`, `LedgerEntry`, `Settlement`, `InsurancePlan`, `NetworkMembership`,
-`ClientInsurance`, `EligibilityCheck`, `InsuranceClaim`, `Product`, `ProductOrder`, `ProductOrderItem`.
+`ClientInsurance`, `EligibilityCheck`, `InsuranceClaim`, `Product`, `ProductOrder`, `ProductOrderItem`, `PaymentProof`.
 
 New optional columns on `Appointment`. Nothing is dropped, renamed or made required.
 
@@ -33,7 +33,8 @@ New optional columns on `Appointment`. Nothing is dropped, renamed or made requi
 - Public endpoints return only approved facilities whose verified licences are in date.
 - A facility, its documents and its bookings are visible only to its own staff and to admins. Every document view is logged.
 - Money is in kobo. Prices, commission and grace periods live in the database and start empty.
-- A payment counts only after the server confirms reference, amount and currency with the gateway.
+- A bank transfer counts only after an administrator records the amount and bank reference. A receipt alone never does.
+- A card payment counts only after the server confirms reference, amount and currency with the gateway.
 - What a provider is owed is the sum of ledger entries, never a stored balance.
 
 ## API groups

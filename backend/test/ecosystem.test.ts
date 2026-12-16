@@ -542,6 +542,139 @@ describe("paying through TakeHealth", () => {
   });
 });
 
+describe("paying by bank transfer", () => {
+  // The same database, served without a payment provider's key, as on the live site.
+  let noGateway: ChildProcess;
+  const URL2 = "http://127.0.0.1:5079";
+  const at = async (status: number, token: string, method: string, path: string, body?: unknown): Promise<Json> => {
+    const res = await fetch(URL2 + path, {
+      method,
+      headers: { Origin: "takehealth://", "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const json: Json = await res.json();
+    assert.equal(res.status, status, `${method} ${path}: ${JSON.stringify(json)}`);
+    return json;
+  };
+  const receipt = { fileName: "receipt.pdf", mimeType: "application/pdf", data: PDF };
+  const start = async (token: string, day: number) => {
+    const [slot] = await slots(day);
+    const booking = await at(201, token, "POST", "/api/client/bookings", bookingBody(slot!, "PLATFORM"));
+    const payment = await at(200, token, "POST", `/api/client/bookings/${booking.id}/pay`, {});
+    const { id } = await prisma.transaction.findUniqueOrThrow({ where: { reference: payment.reference } });
+    return { booking, payment, slot: slot!, pay: `/api/client/payments/${payment.reference}`, admin: `/api/admin/money/transactions/${id}` };
+  };
+
+  before(async () => {
+    noGateway = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
+      env: { ...env, PORT: "5079", PAYSTACK_SECRET_KEY: "" },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    for (let i = 0; !(await fetch(`${URL2}/health`).then((r) => r.ok, () => false)); i++) {
+      if (i > 120) throw new Error("The server did not start");
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  });
+  after(() => void noGateway?.kill());
+
+  it("shows the account, takes a receipt, and is paid only once an administrator confirms the money", async () => {
+    const owedBefore = (await ok(owner, "GET", `/api/partner/facilities/${ids.facility}/finance`)).owedKobo;
+    const t = await start(ada, 9);
+    assert.equal(t.payment.status, "PENDING");
+    assert.equal(t.payment.checkoutUrl, null);
+    assert.match(t.payment.transfer.accountNumber, /^\d{10}$/);
+    assert.equal((await at(200, ada, "POST", `/api/client/bookings/${t.booking.id}/pay`, {})).reference, t.payment.reference);
+
+    await at(400, ada, "POST", `${t.pay}/receipt`, { ...receipt, mimeType: "text/html" });
+    await at(404, bola, "POST", `${t.pay}/receipt`, receipt);
+    const sent = await at(200, ada, "POST", `${t.pay}/receipt`, receipt);
+    assert.equal(sent.status, "PENDING");
+    assert.ok(sent.transfer.proofSentAt);
+    assert.equal((await at(200, ada, "POST", `${t.pay}/verify`, {})).status, "PENDING", "a receipt is not a payment");
+    const mine = (await at(200, ada, "GET", "/api/client/bookings")).data.find((b: Json) => b.id === t.booking.id);
+    assert.equal(mine.checkingPayment, true);
+    const waiting = await at(200, admin, "GET", "/api/admin/money/transactions?attention=true");
+    assert.ok(waiting.data.some((x: Json) => x.reference === t.payment.reference));
+
+    // Only staff see the receipt, and only an ADMIN can say the money came.
+    assert.equal((await fetch(`${URL2}${t.admin}/receipt`, { headers: { Authorization: `Bearer ${ada}` } })).status, 403);
+    const file = await fetch(`${URL2}${t.admin}/receipt`, { headers: { Authorization: `Bearer ${admin}` } });
+    assert.equal(Buffer.from(await file.arrayBuffer()).toString("base64"), PDF);
+    const money = { amountKobo: 1_000_033, bankReference: "FBN-1" };
+    await at(403, staffAdmin, "POST", `${t.admin}/received`, money);
+    await at(403, ada, "POST", `${t.admin}/received`, money);
+    const both = await Promise.all([1, 2].map(() =>
+      fetch(`${URL2}${t.admin}/received`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${admin}` }, body: JSON.stringify(money) })));
+    assert.ok(both.some((r) => r.status === 200));
+    const paid = await at(200, ada, "GET", t.pay);
+    assert.equal(paid.status, "SUCCESS");
+    assert.ok(paid.receiptNumber && paid.byTransfer);
+    assert.equal(paid.transfer, null);
+    assert.equal(await prisma.ledgerEntry.count({ where: { transaction: { reference: t.payment.reference } } }), 2);
+    assert.equal((await ok(owner, "GET", `/api/partner/facilities/${ids.facility}/finance`)).owedKobo - owedBefore, 900_030);
+
+    // One bank transfer can't pay for two things.
+    const other = await start(bola, 9);
+    assert.equal((await at(409, admin, "POST", `${other.admin}/received`, money)).code, "REFERENCE_USED");
+
+    await at(400, admin, "POST", `${t.admin}/refund`, { amountKobo: 1_000_033, reason: "Asked" });
+    await at(200, admin, "POST", `${t.admin}/refund`, { amountKobo: 1_000_033, reason: "Asked", bankReference: "FBN-BACK" });
+    assert.equal((await at(200, ada, "GET", t.pay)).status, "REFUNDED");
+    assert.deepEqual((await at(200, admin, "GET", "/api/admin/money/reconciliation")).outOfBalance, []);
+  });
+
+  it("lets a declined or short transfer be put right", async () => {
+    const t = await start(ada, 10);
+    await at(200, ada, "POST", `${t.pay}/receipt`, receipt);
+    await at(200, admin, "POST", `${t.admin}/decline`, { reason: "The money hasn't arrived." });
+    const declined = await at(200, ada, "POST", `/api/client/bookings/${t.booking.id}/pay`, {});
+    assert.equal(declined.reference, t.payment.reference);
+    assert.equal(declined.transfer.declinedBecause, "The money hasn't arrived.");
+    await at(200, ada, "POST", `${t.pay}/receipt`, receipt);
+    const short = await at(200, admin, "POST", `${t.admin}/received`, { amountKobo: 500_000, bankReference: "FBN-2" });
+    assert.equal(short.status, "MISMATCH");
+    assert.equal((await prisma.appointment.findUniqueOrThrow({ where: { id: t.booking.id } })).paymentStatus, "UNPAID");
+    assert.equal((await at(200, admin, "POST", `${t.admin}/received`, { amountKobo: 1_000_033, bankReference: "FBN-2" })).status, "SUCCESS");
+    const saved = await prisma.transaction.findUniqueOrThrow({ where: { reference: t.payment.reference } });
+    assert.equal(saved.attention, null);
+    await at(409, ada, "POST", `${t.pay}/receipt`, receipt);
+  });
+
+  it("keeps the time while a receipt is checked, and flags one that arrives too late", async () => {
+    const t = await start(ada, 11);
+    const old = { createdAt: new Date(Date.now() - 31 * 60_000) };
+    await prisma.appointment.update({ where: { id: t.booking.id }, data: old });
+    assert.ok((await slots(11)).includes(t.slot), "free again when nothing was sent");
+    await at(200, ada, "POST", `${t.pay}/receipt`, receipt);
+    assert.ok(!(await slots(11)).includes(t.slot));
+
+    const late = await start(bola, 12);
+    await prisma.appointment.update({ where: { id: late.booking.id }, data: old });
+    await at(201, ada, "POST", "/api/client/bookings", bookingBody(late.slot, "DIRECT"));
+    await at(200, admin, "POST", `${late.admin}/received`, { amountKobo: 1_000_033, bankReference: "FBN-3" });
+    const saved = await prisma.transaction.findUniqueOrThrow({ where: { reference: late.payment.reference } });
+    assert.match(saved.attention ?? "", /no longer free/);
+  });
+
+  it("starts a plan once its transfer is confirmed, and asks for one transfer only", async () => {
+    const [basic] = (await at(200, admin, "GET", "/api/admin/money/plans")).plans.filter((p: Json) => p.code === "BASIC" && p.audience === "CLIENT");
+    await ok(admin, "PUT", `/api/admin/money/plans/${basic.id}`, {
+      name: basic.name, active: true, graceDays: 3, reminderDays: 5, entitlements: [], prices: [{ cycle: "MONTHLY", amountKobo: 100_000 }],
+    });
+    const cleo = await client("Cleo Client", "cleo@example.com");
+    const buy = async () => (await at(200, cleo, "POST", "/api/client/subscription", { planId: basic.id, cycle: "MONTHLY" })).payment;
+    const payment = await buy();
+    assert.equal((await buy()).reference, payment.reference);
+    await at(200, cleo, "POST", `/api/client/payments/${payment.reference}/receipt`, receipt);
+    assert.equal((await buy()).reference, payment.reference);
+    assert.equal((await at(200, cleo, "GET", "/api/client/subscription")).subscription, null);
+    const { id } = await prisma.transaction.findUniqueOrThrow({ where: { reference: payment.reference } });
+    await at(200, admin, "POST", `/api/admin/money/transactions/${id}/received`, { amountKobo: 100_000, bankReference: "FBN-4" });
+    assert.equal((await at(200, cleo, "GET", "/api/client/subscription")).subscription.status, "ACTIVE");
+    await prisma.planPrice.deleteMany({ where: { planId: basic.id } });
+  });
+});
+
 describe("subscriptions", () => {
   const plans = async (audience: string) => (await ok(null, "GET", `/api/directory/plans?audience=${audience}`)).data as Json[];
   const price = (plan: Json, monthly: number, extra = {}) =>

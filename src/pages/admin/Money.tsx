@@ -10,6 +10,7 @@ import { useAsk } from "@/hooks/useAsk";
 import { useAuth } from "@/hooks/useAuth";
 import { useAction, useLoad } from "@/hooks/useLoad";
 import { useToast } from "@/hooks/use-toast";
+import { openFile } from "@/lib/files";
 import {
   CYCLES,
   dateText,
@@ -83,6 +84,10 @@ interface Tx {
   payableKobo: number;
   refundedKobo: number;
   status: string;
+  gateway: string | null;
+  gatewayId: string | null;
+  proofSentAt: string | null;
+  failureReason: string | null;
   attention: string | null;
   createdAt: string;
   paidAt: string | null;
@@ -94,7 +99,8 @@ interface Tx {
 }
 
 const Payments = ({ canChange }: { canChange: boolean }) => {
-  const [filter, setFilter] = useState({ search: "", status: "", method: "", from: "", to: "", attention: false, page: 1 });
+  // Opens on what is waiting for someone, such as transfers to check.
+  const [filter, setFilter] = useState({ search: "", status: "", method: "", from: "", to: "", attention: true, page: 1 });
   const set = (changes: Partial<typeof filter>) => setFilter({ ...filter, page: 1, ...changes });
   const list = useLoad<{ data: Tx[]; meta: Meta }>(`/api/admin/money/transactions${query(filter)}`);
   const { ask, dialog } = useAsk();
@@ -105,8 +111,47 @@ const Payments = ({ canChange }: { canChange: boolean }) => {
   };
   const buttons = (t: Tx): [string, () => void][] => {
     const refundable = canChange && t.method === "PLATFORM" && ["SUCCESS", "PARTIALLY_REFUNDED"].includes(t.status);
+    const transfer = t.gateway === "transfer";
+    const unsettled = transfer && ["PENDING", "FAILED", "MISMATCH"].includes(t.status);
     return [
-      ...(t.method === "PLATFORM" && ["PENDING", "FAILED"].includes(t.status) ? [["Check with provider", () => run(() => act(t, "verify"), "Checked")] as [string, () => void]] : []),
+      ...(transfer && t.proofSentAt ? [["See receipt", () => run(() => openFile(`/api/admin/money/transactions/${t.id}/receipt`))] as [string, () => void]] : []),
+      ...(canChange && unsettled
+        ? ([
+            [
+              "Money received",
+              () =>
+                ask({
+                  title: `Confirm ${t.reference}`,
+                  description: `Check TakeHealth's bank account first. A receipt can be faked. We expect ${naira(t.amountKobo)} from ${t.user?.name ?? "the client"}.${t.proofSentAt ? "" : " They haven't sent a receipt."}`,
+                  fields: [
+                    { key: "amount", label: "Total received", type: "money", hint: "If it isn't the full price, the payment is marked as the wrong amount." },
+                    { key: "bankReference", label: "Bank's reference", hint: "From the bank statement or alert. Each one can be used once." },
+                  ],
+                  confirm: "Confirm payment",
+                  done: "Saved",
+                  action: (v) => act(t, "received", { amountKobo: toKobo(v.amount), bankReference: v.bankReference }),
+                }),
+            ],
+          ] as [string, () => void][])
+        : []),
+      ...(canChange && transfer && t.status === "PENDING"
+        ? ([
+            [
+              "Not received",
+              () =>
+                ask({
+                  title: `Decline ${t.reference}`,
+                  description: "The client is told why, and can send another receipt.",
+                  fields: [{ key: "reason", label: "What should the client know?", type: "long" }],
+                  confirm: "Decline payment",
+                  danger: true,
+                  done: "The client has been told",
+                  action: (v) => act(t, "decline", v),
+                }),
+            ],
+          ] as [string, () => void][])
+        : []),
+      ...(t.method === "PLATFORM" && !transfer && ["PENDING", "FAILED"].includes(t.status) ? [["Check with provider", () => run(() => act(t, "verify"), "Checked")] as [string, () => void]] : []),
       ...(refundable
         ? ([
             [
@@ -114,15 +159,16 @@ const Payments = ({ canChange }: { canChange: boolean }) => {
               () =>
                 ask({
                   title: `Refund ${t.reference}`,
-                  description: `${t.user?.name ?? "The client"} paid ${naira(t.amountKobo)}. ${naira(t.amountKobo - t.refundedKobo)} can still be refunded. This sends real money.`,
+                  description: `${t.user?.name ?? "The client"} paid ${naira(t.amountKobo)}. ${naira(t.amountKobo - t.refundedKobo)} can still be refunded. ${transfer ? "Send it from TakeHealth's bank first, then record it here." : "This sends real money."}`,
                   fields: [
                     { key: "amount", label: "Amount", type: "money", value: String((t.amountKobo - t.refundedKobo) / 100) },
                     { key: "reason", label: "Reason", type: "long" },
+                    ...(transfer ? [{ key: "bankReference", label: "Bank's reference for the money sent back" }] : []),
                   ],
-                  confirm: "Refund",
+                  confirm: transfer ? "Record refund" : "Refund",
                   danger: true,
-                  done: "Refund sent to the payment provider",
-                  action: (v) => act(t, "refund", { amountKobo: toKobo(v.amount), reason: v.reason }),
+                  done: transfer ? "Refund recorded" : "Refund sent to the payment provider",
+                  action: (v) => act(t, "refund", { amountKobo: toKobo(v.amount), reason: v.reason, ...(transfer ? { bankReference: v.bankReference } : {}) }),
                 }),
             ],
             [
@@ -196,6 +242,13 @@ const Payments = ({ canChange }: { canChange: boolean }) => {
                       <span className="block text-muted-foreground">
                         {t.reference}, {whenText(t.paidAt ?? t.createdAt)}
                       </span>
+                      {t.gateway === "transfer" && (
+                        <span className="block text-muted-foreground">
+                          Bank transfer
+                          {t.gatewayId ? `, bank reference ${t.gatewayId}` : t.proofSentAt ? `, receipt sent ${whenText(t.proofSentAt)}` : ""}
+                          {t.status === "FAILED" && t.failureReason ? `. You told them: ${t.failureReason}` : ""}
+                        </span>
+                      )}
                       {(t.attention || t.appointment?.status === "CANCELLED") && t.method === "PLATFORM" && (
                         <span className="block text-destructive">{t.attention ?? "The visit was cancelled."}</span>
                       )}
@@ -503,7 +556,7 @@ interface Rule {
 }
 
 const Commission = ({ canChange }: { canChange: boolean }) => {
-  const rules = useLoad<{ data: Rule[]; onlinePayment: boolean }>("/api/admin/money/commission");
+  const rules = useLoad<{ data: Rule[] }>("/api/admin/money/commission");
   const meta = useLoad<DirectoryMeta>("/api/directory/meta");
   const facilities = useLoad<{ data: { id: string; name: string }[] }>("/api/admin/facilities?status=APPROVED&limit=100");
   const merchants = useLoad<{ data: { id: string; name: string }[] }>("/api/admin/organisations?kind=MERCHANT&status=APPROVED&limit=100");
@@ -554,9 +607,8 @@ const Commission = ({ canChange }: { canChange: boolean }) => {
     });
   return (
     <Loaded state={rules}>
-      {({ data, onlinePayment }) => (
+      {({ data }) => (
         <div className="space-y-4">
-          {!onlinePayment && <Note>Online payment is off because the server has no payment provider key. Clients can still pay facilities directly.</Note>}
           {!data.some((r) => r.active) && <Note>No commission rule is in use, so clients can't pay through TakeHealth yet.</Note>}
           {canChange && (
             <div className="flex flex-wrap gap-2">

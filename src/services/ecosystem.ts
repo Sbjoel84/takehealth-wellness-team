@@ -43,7 +43,6 @@ export interface Category {
 export interface DirectoryMeta {
   categories: Category[];
   states: string[];
-  onlinePayment: boolean;
 }
 export interface PublicService {
   id: string;
@@ -233,6 +232,15 @@ export interface Payment {
   refundedKobo: number;
   status: string;
   checkoutUrl: string | null;
+  byTransfer: boolean;
+  /** Where to send the money, until a bank transfer is confirmed. */
+  transfer: {
+    bankName: string;
+    accountName: string;
+    accountNumber: string;
+    proofSentAt: string | null;
+    declinedBecause: string | null;
+  } | null;
   receiptNumber: string | null;
   paidAt: string | null;
   createdAt: string;
@@ -247,6 +255,8 @@ export interface Booking {
   paymentMethod: "DIRECT" | "PLATFORM" | null;
   paymentStatus: string | null;
   priceKobo: number | null;
+  /** A receipt has been sent and TakeHealth is checking it. */
+  checkingPayment?: boolean;
   facility: { id: string; name: string; address: string | null; city: string | null; phone: string | null } | null;
   facilityService: { id: string; name: string } | null;
 }
@@ -276,6 +286,7 @@ export interface Order {
   deliveryPhone: string;
   deliveryAddress: string;
   createdAt: string;
+  checkingPayment?: boolean;
   items: { id: string; name: string; unitPriceKobo: number; quantity: number }[];
   partner?: { id: string; name: string };
 }
@@ -360,8 +371,12 @@ const BACK = "payment-return-to";
 /** Where the person was before paying. */
 export const returnPath = () => sessionStorage.getItem(BACK) ?? "/portal/care";
 
-/** Sends the person to the payment page, or says whether there was nothing to pay. */
+/** Shows the bank details or the payment page. False when there was nothing to pay. */
 export function goToPayment(payment: Payment | null): boolean {
+  if (payment?.transfer) {
+    window.location.assign(`/portal/payments/${encodeURIComponent(payment.reference)}`);
+    return true;
+  }
   if (payment?.status !== "PENDING" || !payment.checkoutUrl) return false;
   sessionStorage.setItem(BACK, window.location.pathname + window.location.search);
   window.location.assign(payment.checkoutUrl);

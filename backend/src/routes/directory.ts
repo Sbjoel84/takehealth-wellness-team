@@ -2,7 +2,6 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { paymentOptions, publicFacility, publicInclude, slotsFor, toPublic } from "../lib/facilities.js";
-import { gateway } from "../lib/gateway.js";
 import { distanceKm, opensOn, type OpenPeriod } from "../lib/hours.js";
 import { apiGroup, day, flag, HttpError, meta, paging, skipTake, text } from "../lib/http.js";
 import { live } from "../lib/onboarding.js";
@@ -13,7 +12,7 @@ import { publicPlans } from "../lib/subscriptions.js";
 // Open to everyone, signed in or not. Nothing here needs a membership.
 const api = apiGroup("/api/directory", "Directory", "public");
 
-api.get("/meta", { summary: "Categories, states with facilities, the website's address, and whether online payment is on" }, async () => {
+api.get("/meta", { summary: "Categories, states with facilities, and the website's address" }, async () => {
   const [categories, states] = await Promise.all([
     prisma.facilityCategory.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     prisma.facility.findMany({
@@ -23,7 +22,7 @@ api.get("/meta", { summary: "Categories, states with facilities, the website's a
       orderBy: { state: "asc" },
     }),
   ]);
-  return { categories, states: states.flatMap((s) => s.state ?? []), onlinePayment: !!gateway(), website: siteUrl() };
+  return { categories, states: states.flatMap((s) => s.state ?? []), website: siteUrl() };
 });
 
 const has = (value: string) => ({ contains: value, mode: "insensitive" as const });

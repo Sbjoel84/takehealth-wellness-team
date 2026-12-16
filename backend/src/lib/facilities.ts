@@ -122,6 +122,8 @@ async function occupying(now: Date): Promise<Prisma.AppointmentWhereInput> {
       paymentMethod: "PLATFORM",
       paymentStatus: "UNPAID",
       createdAt: { lt: new Date(now.getTime() - paymentHoldMinutes * 60_000) },
+      // Someone who has sent a receipt keeps the time while TakeHealth checks it.
+      transactions: { none: { status: "PENDING", proofSentAt: { not: null } } },
     },
   };
 }
@@ -176,6 +178,18 @@ async function assertFree(db: Db, f: Bookable, at: Date, duration?: number | nul
   const slots = (await slotsFor(db, [f], lagos(at).date, { duration, exceptId })).get(f.id)!;
   if (!slots.some((s) => s.getTime() === at.getTime())) {
     throw new HttpError(409, "That time is no longer free. Choose another one.", "SLOT_TAKEN");
+  }
+}
+
+/** For a payment confirmed late: what to sort out if the visit's time has gone, or null. */
+export async function lateNote(appointmentId: string): Promise<string | null> {
+  const a = await prisma.appointment.findUnique({ where: { id: appointmentId }, include: { facility: true } });
+  if (!a?.facility) return null;
+  try {
+    await assertFree(prisma, a.facility, a.scheduledAt, a.duration, a.id);
+    return null;
+  } catch {
+    return "The visit's time is no longer free. Agree another one with the client.";
   }
 }
 

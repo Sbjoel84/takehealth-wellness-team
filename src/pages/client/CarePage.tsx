@@ -115,7 +115,7 @@ const Bookings = () => {
                     <p className="text-sm text-muted-foreground">{whenText(b.scheduledAt)}</p>
                     <p className="text-sm text-muted-foreground">
                       {naira(b.priceKobo)}, {b.paymentMethod === "PLATFORM" ? "through TakeHealth" : "at the facility"}
-                      {b.paymentStatus && `: ${b.paymentStatus.toLowerCase().replace(/_/g, " ")}`}
+                      {b.paymentStatus && `: ${b.checkingPayment ? "checking your payment" : b.paymentStatus.toLowerCase().replace(/_/g, " ")}`}
                     </p>
                     {b.cancelReason && <p className="text-sm text-destructive">{b.cancelReason}</p>}
                   </div>
@@ -133,7 +133,7 @@ const Bookings = () => {
                               })
                             }
                           >
-                            Pay {naira(b.priceKobo)}
+                            {b.checkingPayment ? "See payment" : `Pay ${naira(b.priceKobo)}`}
                           </Button>
                         )}
                         <Button size="sm" variant="outline" onClick={() => setMoving(b)}>
@@ -401,7 +401,7 @@ const Orders = () => {
                           })
                         }
                       >
-                        Pay
+                        {o.checkingPayment ? "See payment" : "Pay"}
                       </Button>
                       <Button
                         size="sm"

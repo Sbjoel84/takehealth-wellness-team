@@ -48,9 +48,8 @@ export const commissionOn = (
   r: Pick<CommissionRule, "percentBps" | "fixedKobo">,
 ) => Math.min(amount, Math.round((amount * r.percentBps) / 10_000) + r.fixedKobo);
 
-/** Online payment is offered only with a payment provider and an agreed commission. */
-export const platformPaymentsReady = async (sale: Sale, db: Db = prisma) =>
-  !!gateway() && !!(await commissionRule(db, sale));
+/** Paying through TakeHealth is offered only once a commission is agreed. */
+export const platformPaymentsReady = async (sale: Sale, db: Db = prisma) => !!(await commissionRule(db, sale));
 
 /* ---------------- taking a payment ---------------- */
 
@@ -71,20 +70,49 @@ interface Charge {
   fromApp?: boolean;
 }
 
-/** Records the payment as pending, then opens a checkout page with the payment provider. */
+/** `Transaction.gateway` for a bank transfer. Used whenever no payment provider's key is set. */
+export const TRANSFER = "transfer";
+
+/**
+ * Records the payment as pending. The client then transfers the money to TakeHealth's account,
+ * or pays on the payment provider's page if one is set up.
+ */
 export async function startPayment(charge: Charge): Promise<Transaction> {
   const { payer, sale, amountKobo, intent } = charge;
   const provider = gateway();
   const free = amountKobo === 0;
-  if (!free && !provider) {
-    throw new HttpError(503, "Online payment isn't available yet.", "PAYMENTS_OFF");
-  }
   const rule = sale ? await commissionRule(prisma, sale) : null;
   if (sale && !rule) {
     throw new HttpError(409, "Online payment isn't set up for this provider yet.", "NO_COMMISSION");
   }
   const commissionKobo = rule ? commissionOn(amountKobo, rule) : 0;
   const subscriber = intent && "facilityId" in intent.subject ? intent.subject.facilityId : null;
+
+  if (intent && !free && !provider) {
+    // Choosing the same plan twice must not ask for two transfers.
+    const same = await prisma.transaction.findFirst({
+      where: {
+        userId: payer.id,
+        facilityId: subscriber,
+        purpose: "SUBSCRIPTION",
+        gateway: TRANSFER,
+        status: "PENDING",
+        description: charge.description,
+        amountKobo,
+      },
+    });
+    if (same?.proofSentAt) return same;
+    if (same) {
+      return prisma.transaction.update({
+        where: { id: same.id },
+        data: {
+          intent: intent as unknown as Prisma.InputJsonValue,
+          discountId: charge.discountId,
+          discountKobo: charge.discountKobo ?? 0,
+        },
+      });
+    }
+  }
 
   const transaction = await prisma.transaction.create({
     data: {
@@ -104,13 +132,14 @@ export async function startPayment(charge: Charge): Promise<Transaction> {
       commissionKobo,
       payableKobo: sale ? amountKobo - commissionKobo : 0,
       commissionRuleId: rule?.id,
-      gateway: free ? null : provider!.name,
+      gateway: free ? null : (provider?.name ?? TRANSFER),
     },
   });
   if (free) return applySuccess(transaction.id, null);
+  if (!provider) return transaction;
 
   try {
-    const { checkoutUrl } = await provider!.start({
+    const { checkoutUrl } = await provider.start({
       reference: transaction.reference,
       amountKobo,
       email: payer.email,
@@ -131,10 +160,18 @@ export async function openPayment(
   where: { appointmentId: string } | { orderId: string },
 ): Promise<Transaction | null> {
   const pending = await prisma.transaction.findFirst({
-    where: { ...where, method: "PLATFORM", status: "PENDING", checkoutUrl: { not: null } },
+    where: {
+      ...where,
+      method: "PLATFORM",
+      OR: [
+        { status: "PENDING", checkoutUrl: { not: null } },
+        { status: { in: UNSETTLED }, gateway: TRANSFER },
+      ],
+    },
     orderBy: { createdAt: "desc" },
   });
   if (!pending) return null;
+  if (pending.gateway === TRANSFER) return pending;
   const checked = await confirmPayment(pending.reference);
   return checked.status === "FAILED" ? null : checked;
 }
@@ -169,31 +206,136 @@ export async function confirmPayment(ref: string): Promise<Transaction> {
     return prisma.transaction.findUniqueOrThrow({ where: { id: t.id } });
   }
   if (result.amountKobo !== t.amountKobo || result.currency !== t.currency) {
-    return prisma.$transaction(async (tx) => {
-      await audit(tx, null, {
-        action: "PAYMENT_MISMATCH",
-        entityType: "TRANSACTION",
-        entityId: t.id,
-        detail: { expected: t.amountKobo, received: result.amountKobo, currency: result.currency },
-      });
-      return tx.transaction.update({
-        where: { id: t.id },
-        data: {
-          status: "MISMATCH",
-          gatewayId: result.id,
-          attention: `Received ${result.currency} ${result.amountKobo / 100}, expected ${t.currency} ${t.amountKobo / 100}.`,
-        },
-      });
-    });
+    return recordMismatch(null, t, result);
   }
   return applySuccess(t.id, result.id);
 }
 
+const recordMismatch = (
+  actor: Actor | null,
+  t: Transaction,
+  got: { amountKobo: number; currency: string; id: string },
+) =>
+  prisma.$transaction(async (tx) => {
+    await audit(tx, actor, {
+      action: "PAYMENT_MISMATCH",
+      entityType: "TRANSACTION",
+      entityId: t.id,
+      detail: { expected: t.amountKobo, received: got.amountKobo, currency: got.currency },
+    });
+    const { count } = await tx.transaction.updateMany({
+      where: { id: t.id, status: { in: UNSETTLED } },
+      data: {
+        status: "MISMATCH",
+        gatewayId: got.id,
+        attention: `Received ${got.currency} ${got.amountKobo / 100}, expected ${t.currency} ${t.amountKobo / 100}.`,
+      },
+    });
+    if (!count) throw new HttpError(409, "This payment has just been confirmed.");
+    return tx.transaction.findUniqueOrThrow({ where: { id: t.id } });
+  });
+
+/* ---------------- bank transfers ---------------- */
+
+/** Not paid yet. A declined or wrong transfer can still be put right. */
+const UNSETTLED = ["PENDING", "FAILED", "MISMATCH"];
+
+const findTransfer = async (id: string) => {
+  const t = await prisma.transaction.findUnique({ where: { id } });
+  if (!t) throw new HttpError(404, "Payment not found.");
+  if (t.gateway !== TRANSFER) throw new HttpError(409, "This wasn't a bank transfer.");
+  return t;
+};
+
+/** Keeps the client's receipt. It proves nothing by itself: a person still checks the account. */
+export async function saveProof(id: string, file: { fileName: string; mimeType: string; data: Buffer }) {
+  const t = await findTransfer(id);
+  const { fileName, mimeType, data } = file;
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.transaction.updateMany({
+      where: { id, status: { in: UNSETTLED } },
+      data: { status: "PENDING", proofSentAt: new Date(), failureReason: null },
+    });
+    if (!count) throw new HttpError(409, "This payment no longer needs a receipt.");
+    await tx.paymentProof.upsert({
+      where: { transactionId: id },
+      create: { transactionId: id, fileName, mimeType, data },
+      update: { fileName, mimeType, data, createdAt: new Date() },
+    });
+  });
+  await logActivity({
+    type: "RECEIPT_UPLOADED",
+    message: `We received your receipt for ${t.description}. We'll check your payment.`,
+    userId: t.userId,
+    metadata: { reference: t.reference },
+  });
+}
+
+/** An administrator has seen the money in TakeHealth's account. */
+export async function confirmTransfer(
+  actor: Actor,
+  id: string,
+  received: { amountKobo: number; bankReference: string },
+  attention: string | null,
+): Promise<Transaction> {
+  const t = await findTransfer(id);
+  if (!UNSETTLED.includes(t.status)) throw new HttpError(409, "This payment is already confirmed.");
+  const used = await prisma.transaction.findFirst({
+    where: { id: { not: id }, gateway: TRANSFER, gatewayId: received.bankReference, status: { not: "FAILED" } },
+  });
+  if (used) {
+    throw new HttpError(409, `That bank reference is already recorded for ${used.reference}.`, "REFERENCE_USED");
+  }
+  if (received.amountKobo === t.amountKobo) return applySuccess(id, received.bankReference, actor, attention);
+  const saved = await recordMismatch(actor, t, {
+    amountKobo: received.amountKobo,
+    currency: t.currency,
+    id: received.bankReference,
+  });
+  await logActivity({
+    type: "PAYMENT_PROBLEM",
+    message: `We received ${naira(received.amountKobo)} for ${t.description}, but the price is ${naira(t.amountKobo)}. Please contact us with the reference ${t.reference}.`,
+    userId: t.userId,
+    metadata: { reference: t.reference },
+  });
+  return saved;
+}
+
+/** The money hasn't arrived, or the receipt is wrong. The client can send another receipt. */
+export async function declineTransfer(actor: Actor, id: string, reason: string): Promise<void> {
+  const t = await findTransfer(id);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.transaction.updateMany({
+      where: { id, status: "PENDING" },
+      data: { status: "FAILED", failureReason: reason, proofSentAt: null },
+    });
+    if (!count) throw new HttpError(409, "This payment isn't waiting to be checked.");
+    await audit(tx, actor, {
+      action: "TRANSFER_DECLINED",
+      entityType: "TRANSACTION",
+      entityId: id,
+      ...payeeOf(t),
+      detail: { reference: t.reference, reason },
+    });
+  });
+  await logActivity({
+    type: "PAYMENT_PROBLEM",
+    message: `We couldn't confirm your payment for ${t.description}: ${reason}`,
+    userId: t.userId,
+    metadata: { reference: t.reference },
+  });
+}
+
 /** Marks a payment successful exactly once, with everything that follows from it. */
-async function applySuccess(id: string, gatewayId: string | null): Promise<Transaction> {
+async function applySuccess(
+  id: string,
+  gatewayId: string | null,
+  actor: Actor | null = null,
+  note: string | null = null,
+): Promise<Transaction> {
   const { t, first } = await prisma.$transaction(async (tx) => {
     const claimed = await tx.transaction.updateMany({
-      where: { id, status: { in: ["PENDING", "FAILED"] } },
+      where: { id, status: { in: UNSETTLED } },
       data: {
         status: "SUCCESS",
         paidAt: new Date(),
@@ -206,7 +348,7 @@ async function applySuccess(id: string, gatewayId: string | null): Promise<Trans
     // The webhook and the returning client often arrive together. Only the first one acts.
     if (!claimed.count) return { t, first: false };
 
-    let attention: string | null = null;
+    let attention = note;
     let subscriptionId: string | undefined;
     if (t.appointmentId) {
       await lock(tx, "appointment", t.appointmentId);
@@ -252,7 +394,7 @@ async function applySuccess(id: string, gatewayId: string | null): Promise<Trans
         ],
       });
     }
-    await audit(tx, null, {
+    await audit(tx, actor, {
       action: "PAYMENT_CONFIRMED",
       entityType: "TRANSACTION",
       entityId: t.id,
@@ -364,7 +506,22 @@ async function reserveRefund(
   });
 }
 
-export async function refundPayment(actor: Actor, id: string, amountKobo: number, reason: string) {
+export async function refundPayment(
+  actor: Actor,
+  id: string,
+  amountKobo: number,
+  reason: string,
+  bankReference?: string,
+) {
+  const paid = await prisma.transaction.findUnique({ where: { id }, select: { gateway: true } });
+  if (paid?.gateway === TRANSFER) {
+    // Sent by hand from TakeHealth's bank, so this records it.
+    if (!bankReference) throw new HttpError(400, "Enter the bank's reference for the money you sent back.", "INVALID");
+    const { refund } = await reserveRefund(actor, id, amountKobo, reason, "REFUND");
+    await prisma.refund.update({ where: { id: refund.id }, data: { gatewayId: bankReference } });
+    await finishRefund(refund.id, true);
+    return prisma.refund.findUniqueOrThrow({ where: { id: refund.id } });
+  }
   const provider = gateway();
   if (!provider) {
     throw new HttpError(503, "Online payment is off, so refunds can't be sent.", "PAYMENTS_OFF");

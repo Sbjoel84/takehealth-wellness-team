@@ -47,7 +47,7 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
-      # Turns on online payment. Leave unset to offer only payment at the facility.
+      # Leave unset to take payments by bank transfer. Setting it switches to Paystack.
       - key: PAYSTACK_SECRET_KEY
         sync: false
 
