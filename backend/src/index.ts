@@ -19,6 +19,7 @@ import { adminMessages, myMessages } from "./routes/messages.js";
 import enquiriesRouter from "./routes/enquiries.js";
 import { publicCatalog } from "./lib/catalog.js";
 import { isOriginAllowed } from "./lib/origins.js";
+import { publicFormLimit } from "./lib/rateLimit.js";
 import { secureStoredPasswords, setUpAdmin } from "./lib/accounts.js";
 import { prisma } from "./db.js";
 import directoryRouter from "./routes/directory.js";
@@ -110,6 +111,7 @@ app.use("/api/dashboard", dashboardRouter);
 // Facility ecosystem
 app.use("/api/directory", directoryRouter);
 app.use("/api/client", clientRouter);
+app.post("/api/partner/account", publicFormLimit()); // the one public form in this group
 app.use("/api/partner/organisations", organisationsRouter);
 app.use("/api/partner", partnerRouter);
 app.use("/api/admin/money", adminMoneyRouter);

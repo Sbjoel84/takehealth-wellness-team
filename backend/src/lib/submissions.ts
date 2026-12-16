@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Patient } from "@prisma/client";
 
 /** Shapes the mobile app may send. Anything else is refused. */
 
@@ -143,6 +144,30 @@ export const syncBody = z.object({
 export type SyncItem = z.infer<typeof syncBody>["items"][number];
 export type ProfileData = z.infer<typeof profile>;
 export type AppointmentRequestData = z.infer<typeof appointmentRequest>;
+
+const GENDERS: Record<string, string> = { FEMALE: "female", MALE: "male", OTHER: "non_binary" };
+
+/**
+ * The client record as the app's profile words it. The app sends these values back with the
+ * rest of the profile, so nothing here may be longer than `profile` above accepts.
+ */
+export function clientRecord(p: Patient, preferredTimes?: string | null) {
+  const cut = (value: string | null | undefined, max: number) => (value ?? "").trim().slice(0, max);
+  return {
+    profile: {
+      phone: cut(p.phone, 40),
+      dateOfBirth: p.dateOfBirth?.toISOString().slice(0, 10) ?? "",
+      gender: GENDERS[p.gender] ?? "",
+      area: cut(p.address, 200),
+      emergencyContactName: cut(p.emergencyContactName, 200),
+      emergencyContactPhone: cut(p.emergencyContactPhone, 40),
+    },
+    appointmentTimes: cut(preferredTimes, 300),
+    allergies: p.allergies.map((a) => cut(a, 300)).filter(Boolean),
+    // In pieces, because one entry in the app holds up to 1,000 characters.
+    history: p.medicalHistory?.trim().match(/[\s\S]{1,1000}/g)?.slice(0, 200) ?? [],
+  };
+}
 
 export const isUrgent = (i: SyncItem) =>
   i.kind === "ASSESSMENT" && i.data.need.urgency !== "routine";

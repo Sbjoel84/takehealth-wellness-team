@@ -14,6 +14,9 @@ export const publicCatalog = {
 
 export const payment = catalog.payment;
 
+export const serviceTitle = (id: string | null) =>
+  catalog.services.find((s) => s.id === id)?.title ?? null;
+
 export interface PlanChoice {
   serviceId: string;
   planId: string;

@@ -727,6 +727,94 @@ describe("insurance and merchants", () => {
   });
 });
 
+describe("one set of data for the website and the app", () => {
+  const registration = {
+    fullName: "Wale Web",
+    email: "wale@example.com",
+    phone: "08031234567",
+    dateOfBirth: "1990-04-02",
+    gender: "male",
+    address: "A".repeat(250),
+    emergencyContact: "Tola Web",
+    emergencyPhone: "08039999999",
+    allergies: "Penicillin, Peanuts",
+    medicalHistory: "Asthma",
+    preferredTimes: "Weekday mornings",
+    password: PASSWORD,
+  };
+  let wale = "";
+  let patientId = "";
+  let providerId = "";
+  const state = () => ok(wale, "GET", "/api/app/state");
+
+  it("gives the app what a person told the website, in sizes it can send back", async () => {
+    const { data } = await ok(null, "POST", "/api/registrations", registration);
+    patientId = (await ok(admin, "POST", `/api/registrations/${data.id}/approve`, {})).patient.id;
+    wale = await signIn("wale@example.com");
+    const { record, registration: reg } = await state();
+    assert.equal(reg.status, "APPROVED");
+    assert.deepEqual(record.profile, {
+      phone: "08031234567",
+      dateOfBirth: "1990-04-02",
+      gender: "male",
+      area: "A".repeat(200),
+      emergencyContactName: "Tola Web",
+      emergencyContactPhone: "08039999999",
+    });
+    assert.equal(record.appointmentTimes, "Weekday mornings");
+    assert.deepEqual(record.allergies, ["Penicillin", "Peanuts"]);
+    assert.deepEqual(record.history, ["Asthma"]);
+  });
+
+  it("shows visits arranged on the website in the app, to that person only", async () => {
+    providerId = (await ok(admin, "POST", "/api/health-service-providers", { name: "Dr Team", type: "DOCTOR" })).id;
+    const made = await ok(admin, "POST", "/api/appointments", {
+      patientId,
+      providerId,
+      serviceId: "gym",
+      scheduledAt: "2099-01-05T09:00:00.000Z",
+    });
+    const before = (await state()).visits;
+    assert.equal(before.length, 1);
+    assert.equal(before[0].id, made.id);
+    assert.equal(before[0].providerName, "Dr Team");
+    assert.equal(before[0].serviceTitle, "Gym Services");
+    await ok(admin, "PATCH", `/api/appointments/${made.id}/cancel`, { reason: "Trainer away" });
+    const after = (await state()).visits[0];
+    assert.equal(after.status, "cancelled");
+    assert.equal(after.cancelReason, "Trainer away");
+    const other = await ok(ada, "GET", "/api/app/state");
+    assert.ok(!other.visits.some((v: Json) => v.id === made.id));
+  });
+
+  it("lists a visit asked for in the app once, not twice", async () => {
+    const now = new Date().toISOString();
+    const visit = {
+      id: "apt-1", facilityId: "service-gym", facilityName: "TakeHealth Gym", reason: "Trial",
+      preferredDate: "2099-01-06", preferredTime: "9:00 AM", cancelled: false, createdAt: now, idempotencyKey: "k",
+    };
+    await ok(wale, "POST", "/api/app/sync", {
+      items: [{ kind: "APPOINTMENT_REQUEST", ref: "apt-1", capturedAt: now, data: visit }],
+    });
+    const submission = await prisma.appSubmission.findFirstOrThrow({ where: { ref: "apt-1" } });
+    await ok(admin, "POST", `/api/app-submissions/${submission.id}/confirm`, {
+      providerId,
+      scheduledAt: "2099-01-06T09:00:00.000Z",
+    });
+    const { visits, submissions } = await state();
+    assert.equal(visits.length, 1);
+    assert.equal(submissions[0].visit.status, "confirmed");
+  });
+
+  it("counts unread messages until the app opens them", async () => {
+    const { id } = await prisma.user.findUniqueOrThrow({ where: { email: "wale@example.com" } });
+    await ok(admin, "POST", `/api/messaging/conversations/${id}/messages`, { content: "Welcome" });
+    assert.equal((await state()).unreadMessages, 1);
+    assert.equal((await ok(wale, "GET", "/api/me/messages")).data[0].content, "Welcome");
+    assert.equal((await state()).unreadMessages, 0);
+  });
+});
+
 describe("licence reminders and documentation", () => {
   it("reminds once per step, and renewing keeps the listing up", async () => {
     const where = { facilityId: ids.facility, requirementKey: "operating_licence", status: "VERIFIED" };

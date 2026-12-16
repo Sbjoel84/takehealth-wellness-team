@@ -6,7 +6,9 @@ import { auth } from "../auth.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { logActivity } from "../lib/activity.js";
 import { publicFormLimit } from "../lib/rateLimit.js";
+import { serviceTitle } from "../lib/catalog.js";
 import {
+  clientRecord,
   isUrgent,
   stableJson,
   syncBody,
@@ -102,7 +104,12 @@ function visitStatus(
   const request = submission.data as unknown as AppointmentRequestData;
   if (request.cancelled || submission.status === "DECLINED") return "cancelled";
   if (!appointment) return submission.status === "NEW" ? "requested" : "awaiting_confirmation";
-  switch (appointment.status) {
+  return appointmentStatus(appointment.status);
+}
+
+/** An appointment's status in the app's words. */
+function appointmentStatus(status: string): string {
+  switch (status) {
     case "CONFIRMED":
       return "confirmed";
     case "RESCHEDULED":
@@ -121,7 +128,7 @@ function visitStatus(
 router.get("/state", async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = req.user!.id;
-    const [registration, submissions, activity] = await Promise.all([
+    const [registration, submissions, activity, patient, unreadMessages] = await Promise.all([
       registrationOf(req.user!.email),
       prisma.appSubmission.findMany({
         where: { userId },
@@ -133,6 +140,8 @@ router.get("/state", async (req: Request, res: Response): Promise<void> => {
         orderBy: { createdAt: "desc" },
         take: 50,
       }),
+      prisma.patient.findUnique({ where: { userId } }),
+      prisma.message.count({ where: { userId, fromStaff: true, readAt: null } }),
     ]);
     const ids = submissions.flatMap((s) => (s.appointmentId ? [s.appointmentId] : []));
     const appointments = new Map(
@@ -144,9 +153,39 @@ router.get("/state", async (req: Request, res: Response): Promise<void> => {
       ).map((a) => [a.id, a]),
     );
 
+    // Visits the team arranged on the website. Those asked for in the app are in the
+    // submissions, and bookings with a facility come from /api/client/bookings.
+    const teamVisits = patient
+      ? await prisma.appointment.findMany({
+          where: { patientId: patient.id, facilityId: null, id: { notIn: ids } },
+          include: { provider: { select: { name: true } } },
+          orderBy: { scheduledAt: "desc" },
+          take: 200,
+        })
+      : [];
+    const source = patient?.registrationId
+      ? await prisma.clientRegistration.findUnique({
+          where: { id: patient.registrationId },
+          select: { preferredTimes: true },
+        })
+      : null;
+
     res.json({
       user: { id: userId, name: req.user!.name, email: req.user!.email },
       registration,
+      // What the website holds about them, to fill in what they have not told the app.
+      record: patient ? clientRecord(patient, source?.preferredTimes) : null,
+      visits: teamVisits.map((a) => ({
+        id: a.id,
+        status: appointmentStatus(a.status),
+        scheduledAt: a.scheduledAt,
+        providerName: a.provider.name,
+        serviceId: a.serviceId,
+        serviceTitle: serviceTitle(a.serviceId),
+        cancelReason: a.cancelReason,
+        createdAt: a.createdAt,
+      })),
+      unreadMessages,
       submissions: submissions.map((s) => {
         const appointment = s.appointmentId ? appointments.get(s.appointmentId) : undefined;
         return {
