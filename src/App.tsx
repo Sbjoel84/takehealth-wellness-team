@@ -115,11 +115,11 @@ const App = () => {
   <AuthProvider>
   <TooltipProvider>
     <Toaster />
-    <ConnectionBanner />
     <Sonner />
     {/* Keeps the current page on screen until the next one is ready, instead of a spinner. */}
     <BrowserRouter future={{ v7_startTransition: true }}>
       <ScrollToTop />
+      <ConnectionBanner />
       <ErrorBoundary>
       <Suspense fallback={<PageLoader />}>
       <Routes>
