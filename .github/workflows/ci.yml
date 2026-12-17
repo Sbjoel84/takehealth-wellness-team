@@ -48,9 +48,21 @@ jobs:
       # Proves a backup can be turned back into a working database.
       - name: Backup and restore drill
         run: |
-          PGPASSWORD=test createdb -h localhost -U postgres takehealth_restore
-          node ../scripts/backup.mjs "$RUNNER_TEMP/backups"
-          RESTORE_DATABASE_URL=postgresql://postgres:test@localhost:5432/takehealth_restore \
-            node ../scripts/restore-drill.mjs "$RUNNER_TEMP"/backups/*.enc
+          # Use the tools that match the database. Newer ones write settings version 16 refuses.
+          if [ -d /usr/lib/postgresql/16/bin ]; then export PATH="/usr/lib/postgresql/16/bin:$PATH"; fi
+          drill() {
+            pg_dump --version &&
+            PGPASSWORD=test createdb -h localhost -U postgres takehealth_restore &&
+            node ../scripts/backup.mjs "$RUNNER_TEMP/backups" &&
+            RESTORE_DATABASE_URL=postgresql://postgres:test@localhost:5432/takehealth_restore \
+              node ../scripts/restore-drill.mjs "$RUNNER_TEMP"/backups/*.enc
+          }
+          # On failure the last lines are shown on the run page, not only in the log.
+          if ! drill > drill.log 2>&1; then
+            cat drill.log
+            echo "::error title=Restore drill::$(tail -n 12 drill.log | sed -z 's/%/%25/g;s/\n/%0A/g')"
+            exit 1
+          fi
+          cat drill.log
         env:
           BACKUP_PASSPHRASE: ci-only-passphrase-for-throwaway-data
