@@ -18,6 +18,7 @@ if (last?.value === hash) {
   console.log("The database already matches the schema.");
 } else {
   try {
+    execSync("prisma db execute --schema prisma/schema.prisma --file prisma/pre-push.sql", { stdio: "inherit" });
     execSync("prisma db push", { stdio: "inherit" });
   } catch {
     // Prisma has said why. Stop here, as starting on the wrong tables would fail later.
