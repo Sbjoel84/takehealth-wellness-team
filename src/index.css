@@ -260,3 +260,14 @@
 ::-webkit-scrollbar-thumb:hover {
   background: hsl(var(--primary) / 0.5);
 }
+
+/* FitDesk's navy look, on top of the dark theme */
+.dark.fitdesk {
+  --background: 229 52% 5%;
+  --card: 222 37% 12%;
+  --popover: 222 37% 12%;
+  --muted: 222 30% 16%;
+  --muted-foreground: 215 18% 66%;
+  --border: 220 28% 20%;
+  --input: 220 28% 20%;
+}

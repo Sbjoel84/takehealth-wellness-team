@@ -31,7 +31,7 @@ const makeDetector = (): Detector | null => {
 /** The gate terminal. It only works while a staff member with the kiosk permission is signed in. */
 export default function Gate() {
   const { isAuthenticated, user } = useAuth();
-  const [dark, setDark] = useState(() => localStorage.getItem("fitdesk-dark") === "1");
+  const [dark, setDark] = useState(() => localStorage.getItem("fitdesk-dark") !== "0");
   const [canRun, setCanRun] = useState(false);
   const [gate, setGate] = useState<GateCode | null>(null);
   const [qr, setQr] = useState("");
@@ -169,12 +169,12 @@ export default function Gate() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 dark:bg-[#090D16] dark:text-slate-100 flex flex-col">
       <header className="flex items-center justify-between border-b bg-white px-6 py-3 dark:border-slate-800 dark:bg-[#0B1220]">
-        <Link to="/"><img src="/logo.svg" alt="TakeHealth" className="h-10" /></Link>
+        <Link to="/"><img src="/logo.svg" alt="TakeHealth" className="h-16 rounded-xl" /></Link>
         <div className="flex items-center gap-3">
           <button onClick={() => setDark((d) => !d)} className="flex items-center gap-2 rounded-full border bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
             {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}{dark ? "Light Mode" : "Dark Mode"}
           </button>
-          <Link to={isAuthenticated ? "/admin" : "/login"} className="flex items-center gap-2 rounded-xl bg-[#086938] px-5 py-2.5 text-sm font-bold text-white shadow-lg hover:bg-[#0B2A20]">
+          <Link to={isAuthenticated ? "/admin/fitdesk" : "/fitdesk/login"} className="flex items-center gap-2 rounded-xl bg-[#086938] px-5 py-2.5 text-sm font-bold text-white shadow-lg hover:bg-[#0B2A20]">
             <LogIn className="h-4 w-4 text-[#8CE024]" />{isAuthenticated ? "Dashboard" : "Sign In"}
           </Link>
         </div>
@@ -239,7 +239,7 @@ export default function Gate() {
                 <button type="submit" disabled={busy} className="flex items-center justify-center gap-2 rounded-xl bg-[#82C326] px-4 py-3.5 text-sm font-bold text-[#0B2A20] shadow hover:bg-[#8CE024] disabled:opacity-60">
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint className="h-4 w-4" />}Clock In / Out
                 </button>
-                <Link to={isAuthenticated ? "/admin" : "/login"} className="flex items-center justify-center gap-2 rounded-xl bg-[#086938] px-4 py-3.5 text-sm font-bold text-white shadow hover:bg-[#0B2A20]">
+                <Link to={isAuthenticated ? "/admin/fitdesk" : "/fitdesk/login"} className="flex items-center justify-center gap-2 rounded-xl bg-[#086938] px-4 py-3.5 text-sm font-bold text-white shadow hover:bg-[#0B2A20]">
                   <LogIn className="h-4 w-4 text-[#8CE024]" />{isAuthenticated ? "Dashboard" : "Sign In"}
                 </Link>
               </div>

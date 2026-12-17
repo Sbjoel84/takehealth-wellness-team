@@ -114,6 +114,7 @@ export interface Visit {
 }
 export interface Dashboard {
   asOf: string;
+  floor?: { staff: number; coaches: number; checkInsToday: number; checkOutsToday: number; openRequests: number; reportsAwaiting: number };
   operations: {
     pendingApprovals: { requests: number; expenseClaims: number };
     expenses: { awaitingPaymentCount: number; awaitingPaymentKobo: number; approvedThisMonthKobo: number };

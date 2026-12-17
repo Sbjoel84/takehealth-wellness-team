@@ -1,6 +1,7 @@
 import { BusyHours } from "@/components/fitdesk/BusyHours";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Empty, Loaded, Rows, Title } from "@/components/ecosystem/common";
+import { FitdeskHome } from "@/components/fitdesk/FitdeskHome";
+import { Empty, Loaded, Rows } from "@/components/ecosystem/common";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLoad } from "@/hooks/useLoad";
 import { dateText, naira, timeText, words } from "@/services/ecosystem";
@@ -21,16 +22,10 @@ const FitdeskOverview = () => {
   const state = useLoad<Dashboard>("/api/fitdesk/dashboard");
   return (
     <div className="space-y-6 p-6 lg:p-8">
-      <Title title="FitDesk overview" subtitle="Counted live from gym records. Revenue is money actually received." />
       <Loaded state={state}>
         {(d) => (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Tile label="Active members" value={d.members.active} note={`${d.members.expired} expired · ${d.members.frozen} frozen · ${d.members.pending} unpaid`} />
-              <Tile label="In the gym now" value={d.members.checkedInNow} note={`${d.attendance.staffCheckedInNow} staff on shift`} />
-              <Tile label="Visitors today" value={d.attendance.visitorsToday} note={d.attendance.ratePercent == null ? "No active members" : `${d.attendance.ratePercent}% of active members`} />
-              <Tile label="Revenue this month" value={naira(d.revenue.monthToDateKobo)} note={`Today ${naira(d.revenue.todayKobo)} · Year ${naira(d.revenue.yearToDateKobo)}`} />
-            </div>
+            <FitdeskHome d={d} onChanged={state.reload} />
             <p className="text-sm text-muted-foreground">Last month {naira(d.revenue.lastMonthKobo)}. {d.growth.newMembersThisMonth} new membership(s) and {d.growth.periodsStartedThisMonth} membership period(s) started this month. {d.growth.activeSharePercent ?? "–"}% of current and lapsed members are active.</p>
             <BusyHours />
 

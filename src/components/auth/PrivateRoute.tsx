@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { Loader2 } from "lucide-react";
+import { inFitdesk } from "@/lib/fitdeskMode";
 import { canOpen, firstAllowed, useStaffAccess } from "@/hooks/useStaffAccess";
 
 const PrivateRoute = () => {
@@ -17,7 +18,7 @@ const PrivateRoute = () => {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to={inFitdesk(location.pathname) ? "/fitdesk/login" : "/login"} state={{ from: location }} replace />;
   }
 
   if (isAdmin) return <Outlet />;

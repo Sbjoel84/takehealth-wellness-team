@@ -92,8 +92,21 @@ api.get("/dashboard", { summary: "Gym overview: members, attendance, revenue, re
     stockFigures(day, day),
   ]);
 
+  const todayRange = { gte: dayStart, lt: dayEnd };
+  const [checkInsToday, checkOutsToday, openRequests, reportsAwaiting] = await Promise.all([
+    prisma.attendance.count({ where: { kind: "MEMBER", checkInAt: todayRange } }),
+    prisma.attendance.count({ where: { kind: "MEMBER", checkOutAt: todayRange } }),
+    prisma.opsRequest.count({ where: { status: { in: ["SUBMITTED", "APPROVED", "IN_PROGRESS"] } } }),
+    prisma.deptReport.count({ where: { status: "SUBMITTED" } }),
+  ]);
+
   return {
     asOf: now,
+    floor: {
+      staff: staff.filter((s) => s.role !== "member").length,
+      coaches: staff.filter((s) => s.role === "trainer").length,
+      checkInsToday, checkOutsToday, openRequests, reportsAwaiting,
+    },
     operations: {
       pendingApprovals: { requests: pendingRequests, expenseClaims: claimsToReview },
       expenses: { awaitingPaymentCount: claimsToPay._count, awaitingPaymentKobo: claimsToPay._sum.amountKobo ?? 0, approvedThisMonthKobo: approvedThisMonth._sum.amountKobo ?? 0 },

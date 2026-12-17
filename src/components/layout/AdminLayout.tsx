@@ -1,11 +1,15 @@
 import { Suspense, useState } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
+import { FitdeskShell } from "@/components/fitdesk/FitdeskShell";
+import { inFitdesk } from "@/lib/fitdeskMode";
 import { PageLoader } from "@/components/ui/PageLoader";
 import AdminSidebar, { AdminHeader } from "./AdminSidebar";
 import { AdminTools } from "./AdminTools";
 
 const AdminLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { pathname } = useLocation();
+  if (inFitdesk(pathname)) return <FitdeskShell />;
 
   return (
     <div className="min-h-screen bg-muted/30">

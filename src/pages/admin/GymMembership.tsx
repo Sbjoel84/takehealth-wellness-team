@@ -179,9 +179,9 @@ function Plans({ plans }: { plans: ReturnType<typeof useLoad<GymPlan[]>> }) {
 const GymMembership = () => {
   const { toast } = useToast();
   const [params] = useSearchParams();
-  const [filter, setFilter] = useState({ status: "", search: params.get("search") ?? "", page: 1 });
+  const [filter, setFilter] = useState({ status: params.get("status") ?? "", search: params.get("search") ?? "", page: 1 });
   const [registering, setRegistering] = useState(false);
-  useEffect(() => { const s = params.get("search"); if (s !== null) setFilter((x) => ({ ...x, search: s, page: 1 })); }, [params]);
+  useEffect(() => { setFilter((x) => ({ ...x, status: params.get("status") ?? "", search: params.get("search") ?? "", page: 1 })); }, [params]);
   const list = useLoad<{ data: MembershipRow[]; meta: Meta }>(`/api/fitdesk/memberships${query({ ...filter, limit: 20 })}`);
   const plans = useLoad<GymPlan[]>("/api/fitdesk/plans?all=true");
   const expiring = useLoad<{ patientId: string }[]>("/api/fitdesk/memberships/expiring?days=7");
@@ -207,7 +207,7 @@ const GymMembership = () => {
       <Title title="Gym memberships" subtitle={`${expiring.data?.length ?? 0} ending in the next 7 days`}
         action={<div className="flex gap-2"><Button variant="outline" onClick={() => setRegistering(true)}>Register member</Button><Button onClick={() => setSelling(null)}><Dumbbell className="mr-2 h-4 w-4" />Sell or renew</Button></div>} />
       <RegisterMember open={registering} onClose={() => setRegistering(false)} onRegistered={(m) => setSelling(m)} />
-      <Tabs defaultValue="members">
+      <Tabs key={params.get("tab")} defaultValue={params.get("tab") ?? "members"}>
         <TabsList><TabsTrigger value="members">Memberships</TabsTrigger><TabsTrigger value="plans">Plans</TabsTrigger></TabsList>
         <TabsContent value="members" className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:max-w-2xl">

@@ -55,6 +55,7 @@ const Register = soon(() => import("./pages/Register"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Gate = lazy(() => import("./pages/fitdesk/Gate"));
+const FitdeskLogin = lazy(() => import("./pages/fitdesk/FitdeskLogin"));
 const GateCheckin = lazy(() => import("./pages/fitdesk/GateCheckin"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const FAQs = lazy(() => import("./pages/FAQs"));
@@ -141,6 +142,7 @@ const App = () => {
         <Route path="/careers" element={<Careers />} />
         <Route path="/get-started" element={<GetStarted />} />
         <Route path="/fitdesk" element={<Gate />} />
+        <Route path="/fitdesk/login" element={<FitdeskLogin />} />
         <Route path="/gate-checkin" element={<GateCheckin />} />
 
         {/* Facility marketplace: public */}

@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { ClientPicker, type PickedClient } from "@/components/admin/ClientPicker";
 import { Choice, Empty, ErrorNote, Loaded, Rows, Text, Title } from "@/components/ecosystem/common";
@@ -283,10 +284,13 @@ function ExercisesTab() {
   );
 }
 
-const TrainersWorkouts = () => (
+const TrainersWorkouts = () => {
+  const [params] = useSearchParams();
+  const tab = params.get("tab") ?? "programs";
+  return (
   <div className="space-y-6 p-6 lg:p-8">
     <Title title="Trainers & workouts" subtitle="Trainers see only the members assigned to them." />
-    <Tabs defaultValue="programs">
+    <Tabs key={tab} defaultValue={tab}>
       <TabsList><TabsTrigger value="programs">Programs</TabsTrigger><TabsTrigger value="trainers">Trainers</TabsTrigger><TabsTrigger value="exercises">Exercises</TabsTrigger><TabsTrigger value="sessions">Sessions</TabsTrigger></TabsList>
       <TabsContent value="programs"><ProgramsTab /></TabsContent>
       <TabsContent value="trainers"><TrainersTab /></TabsContent>
@@ -294,6 +298,7 @@ const TrainersWorkouts = () => (
       <TabsContent value="sessions"><Sessions /></TabsContent>
     </Tabs>
   </div>
-);
+  );
+};
 
 export default TrainersWorkouts;
