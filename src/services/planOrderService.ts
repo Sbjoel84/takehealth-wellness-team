@@ -1,4 +1,5 @@
-import { apiRequest, ApiError, BASE_URL, getToken } from "./api";
+import { serverBase } from "@/services/server";
+import { apiRequest, ApiError, getToken } from "./api";
 
 /** Plans bought in the mobile app, for an admin to check the payment. */
 
@@ -42,7 +43,7 @@ export const planOrderService = {
     apiRequest(`/api/plan-orders/${id}/decline`, "POST", body),
   async receipt(id: string): Promise<Blob> {
     const token = getToken();
-    const res = await fetch(`${BASE_URL}/api/plan-orders/${id}/receipt`, {
+    const res = await fetch(`${await serverBase()}/api/plan-orders/${id}/receipt`, {
       credentials: "include",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });

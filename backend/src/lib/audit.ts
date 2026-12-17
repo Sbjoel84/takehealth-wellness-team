@@ -28,6 +28,13 @@ const LOCKABLE = {
   transaction: `SELECT id FROM "transaction" WHERE id = $1 FOR UPDATE`,
   appointment: `SELECT id FROM "appointment" WHERE id = $1 FOR UPDATE`,
   order: `SELECT id FROM "product_order" WHERE id = $1 FOR UPDATE`,
+  ops_request: `SELECT id FROM "ops_request" WHERE id = $1 FOR UPDATE`,
+  expense: `SELECT id FROM "expense_claim" WHERE id = $1 FOR UPDATE`,
+  inventory_item: `SELECT id FROM "inventory_item" WHERE id = $1 FOR UPDATE`,
+  deliverable: `SELECT id FROM "deliverable" WHERE id = $1 FOR UPDATE`,
+  program: `SELECT id FROM "workout_program" WHERE id = $1 FOR UPDATE`,
+  assessment: `SELECT id FROM "fitness_assessment" WHERE id = $1 FOR UPDATE`,
+  patient: `SELECT id FROM "patient" WHERE id = $1 FOR UPDATE`,
   user: `SELECT id FROM "user" WHERE id = $1 FOR UPDATE`,
 } as const;
 

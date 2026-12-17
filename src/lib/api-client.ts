@@ -1,15 +1,15 @@
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
-import { BASE_URL } from '@/services/api';
+import { serverBase } from '@/services/server';
 
 export const apiClient: AxiosInstance = axios.create({
-  baseURL: BASE_URL,
   headers: { 'Content-Type': 'application/json' },
   timeout: 60000,
   withCredentials: true,
 });
 
 apiClient.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
+  async (config: InternalAxiosRequestConfig) => {
+    config.baseURL = await serverBase();
     const token = localStorage.getItem('token');
     if (token) config.headers.Authorization = 'Bearer ' + token;
     return config;

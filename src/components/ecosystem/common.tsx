@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { AlertCircle, ChevronLeft, ChevronRight, Inbox, Loader2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -60,11 +60,19 @@ export const Note = ({ children }: { children: ReactNode }) => (
   </Alert>
 );
 
-export const Loading = () => (
-  <div className="flex justify-center py-16" role="status" aria-label="Loading">
-    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-  </div>
-);
+export const Loading = () => {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 5_000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div className="flex flex-col items-center gap-3 py-16" role="status" aria-label="Loading">
+      <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      {slow && <p className="text-sm text-muted-foreground">Still connecting. This can take up to a minute.</p>}
+    </div>
+  );
+};
 
 export const Empty = ({ title, children }: { title: string; children?: ReactNode }) => (
   <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed px-6 py-12 text-center">

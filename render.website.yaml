@@ -44,7 +44,7 @@ services:
         value: strict-origin-when-cross-origin
       - path: /*
         name: Permissions-Policy
-        value: camera=(), microphone=(), geolocation=()
+        value: camera=(self), microphone=(), geolocation=()
       # These file names change whenever their content does.
       - path: /assets/*.js
         name: Cache-Control

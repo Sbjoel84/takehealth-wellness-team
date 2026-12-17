@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { Activity, Brain, Salad, Users, Calendar, BarChart3, ArrowRight, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
-import heroImage from "@/assets/takehealth homepage.png";
+import heroImage from "@/assets/takehealth homepage.jpg";
 
 const features = [
   {

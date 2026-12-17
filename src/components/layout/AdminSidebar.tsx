@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
+  Dumbbell,
+  HeartPulse,
   LayoutDashboard,
   Users,
   Calendar,
@@ -27,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { authService } from "@/services/authService";
 import { useAuth } from "@/hooks/useAuth";
+import { canOpen, useStaffAccess } from "@/hooks/useStaffAccess";
 import { dashboardService, type WaitingCounts } from "@/services/dashboardService";
 
 interface SidebarProps {
@@ -39,6 +42,13 @@ const menuItems = [
   { path: "/admin/clients", icon: Users, label: "Clients" },
   { path: "/admin/onboarding", icon: FileStack, label: "Registrations" },
   { path: "/admin/app-inbox", icon: Smartphone, label: "App inbox" },
+  { path: "/admin/fitdesk", icon: Activity, label: "FitDesk overview" },
+  { path: "/admin/gym", icon: Dumbbell, label: "Gym memberships" },
+  { path: "/admin/trainers", icon: Dumbbell, label: "Trainers & workouts" },
+  { path: "/admin/afit", icon: Activity, label: "AFit imports" },
+  { path: "/admin/operations", icon: ListChecks, label: "Operations" },
+  { path: "/admin/assessments", icon: HeartPulse, label: "Fitness assessments" },
+  { path: "/admin/staff", icon: ShieldCheck, label: "Staff access" },
   { path: "/admin/plan-orders", icon: CreditCard, label: "Plan orders" },
   { path: "/admin/appointments", icon: Calendar, label: "Appointments" },
   { path: "/admin/providers", icon: Stethoscope, label: "Providers" },
@@ -68,7 +78,8 @@ const waiting = (path: string, counts: WaitingCounts) => {
 const AdminSidebar = ({ open, setOpen }: SidebarProps) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, isAdmin } = useAuth();
+  const access = useStaffAccess();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [counts, setCounts] = useState<WaitingCounts | null>(null);
 
@@ -76,12 +87,12 @@ const AdminSidebar = ({ open, setOpen }: SidebarProps) => {
   // failed refresh just keeps the old numbers.
   useEffect(() => {
     const refresh = () => {
-      if (!document.hidden) dashboardService.getCounts().then(setCounts).catch(() => undefined);
+      if (isAdmin && !document.hidden) dashboardService.getCounts().then(setCounts).catch(() => undefined);
     };
     refresh();
     const timer = setInterval(refresh, 60_000);
     return () => clearInterval(timer);
-  }, [location.pathname]);
+  }, [location.pathname, isAdmin]);
 
   // Read stored user for display
   const storedUser = authService.getStoredUser<{ name?: string; email?: string }>();
@@ -93,6 +104,9 @@ const AdminSidebar = ({ open, setOpen }: SidebarProps) => {
     .join("")
     .toUpperCase()
     .slice(0, 2);
+
+  // Admins see everything. Other staff see only the FitDesk screens their pages allow.
+  const visibleItems = isAdmin ? menuItems : menuItems.filter((i) => canOpen(i.path, access.pages));
 
   const isActive = (path: string) => {
     if (path === "/admin") return location.pathname === "/admin";
@@ -146,7 +160,7 @@ const AdminSidebar = ({ open, setOpen }: SidebarProps) => {
 
         {/* Navigation */}
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {menuItems.map((item) => (
+          {visibleItems.map((item) => (
             <Link
               key={item.path}
               to={item.path}

@@ -9,8 +9,9 @@ import { useToast } from "@/hooks/use-toast";
 import { ApiError } from "../services/api";
 import { authService } from "@/services/authService";
 import { isAdminRole } from "@/services/types";
+import { fitdeskApi } from "@/services/fitdesk";
 import { useAuth } from "@/hooks/useAuth";
-import loginImage from "@/assets/spa.png";
+import loginImage from "@/assets/spa.jpg";
 
 const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
@@ -41,9 +42,12 @@ const Login = () => {
       await login({ email: formData.email, password: formData.password });
 
       const isAdmin = isAdminRole(authService.getStoredUser<{ role?: string }>()?.role);
-      const home = isAdmin ? "/admin" : "/portal";
+      // FitDesk staff (trainer, reception, department roles) work in the admin area too.
+      const fd = isAdmin ? null : await fitdeskApi.me().catch(() => null);
+      const staff = isAdmin || (!!fd?.role && fd.role !== "member");
+      const home = staff ? "/admin" : "/portal";
       // Only honour `from` when it belongs to the area this role can actually use.
-      const dest = from && isAdmin === from.startsWith("/admin") ? from : home;
+      const dest = from && staff === from.startsWith("/admin") ? from : home;
 
       toast({ title: "Login Successful", description: "Welcome back!" });
       navigate(dest, { replace: true });

@@ -24,3 +24,16 @@ export const publicFormLimit = (limit = 30) =>
     validate: { xForwardedForHeader: false, forwardedHeader: false },
     message: { success: false, message: "Too many attempts. Please wait 15 minutes and try again." },
   });
+
+/** Counts only failed attempts, so a busy gate is not slowed but guessing PINs is. */
+export const failedAttemptLimit = (limit = 30, minutes = 5) =>
+  rateLimit({
+    windowMs: minutes * 60 * 1000,
+    limit,
+    skipSuccessfulRequests: true,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    keyGenerator: (req) => ipKeyGenerator(clientIp(req)),
+    validate: { xForwardedForHeader: false, forwardedHeader: false },
+    message: { success: false, message: "Too many failed attempts. Please wait a few minutes." },
+  });

@@ -166,6 +166,9 @@ const PortalDashboard = () => {
             <Link to="/facilities">Find a facility</Link>
           </Button>
           <Button asChild size="sm" variant="outline">
+            <Link to="/portal/gym">My gym</Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
             <Link to="/portal/care">Bookings and payments</Link>
           </Button>
           <Button asChild size="sm" variant="outline">

@@ -1,4 +1,5 @@
-import { ApiError, BASE_URL, getToken } from "@/services/api";
+import { serverBase } from "@/services/server";
+import { ApiError, getToken } from "@/services/api";
 
 /** What the server accepts for receipts and documents. */
 export const FILE_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
@@ -24,7 +25,7 @@ export const fileSize = (bytes: number) =>
 
 async function fetchFile(path: string) {
   const token = getToken();
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const res = await fetch(`${await serverBase()}${path}`, {
     credentials: "include",
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });

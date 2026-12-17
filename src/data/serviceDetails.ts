@@ -1,5 +1,5 @@
 import gymImage from "@/assets/service-gym.jpeg";
-import spaImage from "@/assets/spa.png";
+import spaImage from "@/assets/spa.jpg";
 import skinImage from "@/assets/service-skincare.jpg";
 import dentalImage from "@/assets/service-dental.jpg";
 import eliteImage from "@/assets/service-elite.jpg";

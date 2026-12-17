@@ -11,7 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/components/ui/use-toast";
 import type { RegisterPrefill } from "./Register";
-import heroImage from "@/assets/takehealth homepage.png";
+import heroImage from "@/assets/takehealth homepage.jpg";
 
 // Keep the prices the same as in Services.tsx and Register.tsx: people pay what they see here.
 const servicesData: Record<string, { title: string; plans: Array<{ id: string; name: string; price: string; period: string; description: string }> }> = {

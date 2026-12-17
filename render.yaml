@@ -47,6 +47,13 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      # FitDesk. Both are generated once by Render. Keep a copy with your backups: changing
+      # FITDESK_DATA_KEY makes saved fitness assessments unreadable, and changing
+      # FITDESK_SIGNING_KEY invalidates every issued PIN.
+      - key: FITDESK_DATA_KEY
+        generateValue: true
+      - key: FITDESK_SIGNING_KEY
+        generateValue: true
       # Leave unset to take payments by bank transfer. Setting it switches to Paystack.
       - key: PAYSTACK_SECRET_KEY
         sync: false

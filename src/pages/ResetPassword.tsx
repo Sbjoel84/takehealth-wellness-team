@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, ApiError } from "@/services/api";
-import loginImage from "@/assets/spa.png";
+import loginImage from "@/assets/spa.jpg";
 
 const ResetPassword = () => {
   const navigate = useNavigate();

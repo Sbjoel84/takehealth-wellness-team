@@ -144,31 +144,29 @@ router.get("/state", async (req: Request, res: Response): Promise<void> => {
       prisma.message.count({ where: { userId, fromStaff: true, readAt: null } }),
     ]);
     const ids = submissions.flatMap((s) => (s.appointmentId ? [s.appointmentId] : []));
-    const appointments = new Map(
-      (
-        await prisma.appointment.findMany({
-          where: { id: { in: ids } },
-          include: { provider: { select: { name: true } } },
-        })
-      ).map((a) => [a.id, a]),
-    );
-
-    // Visits the team arranged on the website. Those asked for in the app are in the
-    // submissions, and bookings with a facility come from /api/client/bookings.
-    const teamVisits = patient
-      ? await prisma.appointment.findMany({
-          where: { patientId: patient.id, facilityId: null, id: { notIn: ids } },
-          include: { provider: { select: { name: true } } },
-          orderBy: { scheduledAt: "desc" },
-          take: 200,
-        })
-      : [];
-    const source = patient?.registrationId
-      ? await prisma.clientRegistration.findUnique({
-          where: { id: patient.registrationId },
-          select: { preferredTimes: true },
-        })
-      : null;
+    const [requested, teamVisits, source] = await Promise.all([
+      prisma.appointment.findMany({
+        where: { id: { in: ids } },
+        include: { provider: { select: { name: true } } },
+      }),
+      // Visits the team arranged on the website. Those asked for in the app are in the
+      // submissions, and bookings with a facility come from /api/client/bookings.
+      patient
+        ? prisma.appointment.findMany({
+            where: { patientId: patient.id, facilityId: null, id: { notIn: ids } },
+            include: { provider: { select: { name: true } } },
+            orderBy: { scheduledAt: "desc" },
+            take: 200,
+          })
+        : [],
+      patient?.registrationId
+        ? prisma.clientRegistration.findUnique({
+            where: { id: patient.registrationId },
+            select: { preferredTimes: true },
+          })
+        : null,
+    ]);
+    const appointments = new Map(requested.map((a) => [a.id, a]));
 
     res.json({
       user: { id: userId, name: req.user!.name, email: req.user!.email },

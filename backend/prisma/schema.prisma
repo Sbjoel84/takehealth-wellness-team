@@ -33,6 +33,12 @@ model User {
   insurance           ClientInsurance[]
   productOrders       ProductOrder[]
 
+  fitdeskAssignment FitdeskAssignment?
+  attendance        Attendance[]
+  trainerProfile    TrainerProfile?
+  trainees          TrainerAssignment[]
+  notifications     Notification[]
+
   @@map("user")
 }
 
@@ -150,6 +156,20 @@ model Patient {
   updatedAt             DateTime               @updatedAt
   appointments          Appointment[]
   documents             ClientDocument[]
+
+  // FitDesk: the member's identity at the gym is this same record.
+  memberNumber String?       @unique
+  pinHash      String?       @unique
+  attendance   Attendance[]
+  membership   Membership?
+  gymPayments  GymPayment[]
+  assessments  FitnessAssessment[]
+  trainers     TrainerAssignment[]
+  programs     WorkoutProgram[]
+  checkins     ProgressCheckin[]
+  completions  ExerciseCompletion[]
+  afitRecords  AfitRecord[]
+  afitImports  AfitImport[]
 
   @@map("patient")
 }
@@ -1007,4 +1027,538 @@ model ProductOrderItem {
   quantity      Int
 
   @@map("product_order_item")
+}
+
+// ─── FitDesk ─────────────────────────────────────────────────────────────────
+
+// A person's FitDesk role and pages. The login is the existing User; nothing is duplicated.
+model FitdeskAssignment {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       String // see fitdesk/permissions.ts
+  pages      String[] @default([]) // pages granted beyond the role's defaults
+  staffCode  String?  @unique
+  pinHash    String?  @unique
+  shiftStart String   @default("08:00") // Lagos time, for lateness
+  active     Boolean  @default(true)
+  grantedBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("fitdesk_assignment")
+}
+
+// One visit by a member, or one shift by a staff member. Exactly one of patientId / userId is set.
+model Attendance {
+  id          String    @id @default(cuid())
+  kind        String // MEMBER | STAFF
+  patientId   String?
+  patient     Patient?  @relation(fields: [patientId], references: [id])
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id])
+  checkInAt   DateTime  @default(now())
+  checkOutAt  DateTime?
+  method      String // GATE_QR | PASS_QR | PIN | MEMBER_NO | STAFF_CODE
+  lateMinutes Int? // staff only, set at clock-in
+  // A session left open for too long is closed without inventing a clock-out time.
+  autoClosed  Boolean   @default(false)
+  recordedBy  String? // the terminal's signed-in staff
+  createdAt   DateTime  @default(now())
+
+  @@index([patientId, checkInAt])
+  @@index([userId, checkInAt])
+  @@index([kind, checkOutAt])
+  @@map("attendance")
+}
+
+// Every personal pass can be scanned once.
+model PassUse {
+  nonce     String   @id
+  expiresAt DateTime
+  usedAt    DateTime @default(now())
+
+  @@index([expiresAt])
+  @@map("pass_use")
+}
+
+// ─── FitDesk: gym membership ─────────────────────────────────────────────────
+
+// What the gym sells. Changing a plan never changes what someone already paid for: each cycle keeps a copy.
+model GymPlan {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  description  String?
+  priceKobo    Int
+  durationDays Int
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  cycles MembershipCycle[]
+
+  @@map("gym_plan")
+}
+
+// A member's standing: one row per member. Dates, not visits, decide how long it lasts.
+model Membership {
+  id        String    @id @default(cuid())
+  patientId String    @unique
+  patient   Patient   @relation(fields: [patientId], references: [id])
+  status    String // PENDING | ACTIVE | FROZEN | CANCELLED; "expired" is worked out from expiresAt
+  startsAt  DateTime?
+  expiresAt DateTime?
+  frozenAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  cycles MembershipCycle[]
+
+  @@index([status, expiresAt])
+  @@map("membership")
+}
+
+// One purchase or renewal. Kept for ever as the renewal history.
+model MembershipCycle {
+  id             String     @id @default(cuid())
+  membershipId   String
+  membership     Membership @relation(fields: [membershipId], references: [id])
+  planId         String
+  plan           GymPlan    @relation(fields: [planId], references: [id])
+  planName       String
+  durationDays   Int
+  priceKobo      Int
+  discountKobo   Int        @default(0)
+  dueKobo        Int // price less discount
+  paidKobo       Int        @default(0)
+  status         String // AWAITING_PAYMENT | PAID | CANCELLED
+  startsAt       DateTime? // set when it is fully paid
+  endsAt         DateTime?
+  idempotencyKey String     @unique
+  createdBy      String?
+  createdAt      DateTime   @default(now())
+
+  payments GymPayment[]
+
+  @@index([membershipId, createdAt])
+  @@map("membership_cycle")
+}
+
+model GymPayment {
+  id             String          @id @default(cuid())
+  cycleId        String
+  cycle          MembershipCycle @relation(fields: [cycleId], references: [id])
+  patientId      String
+  patient        Patient         @relation(fields: [patientId], references: [id])
+  amountKobo     Int
+  method         String // CASH | TRANSFER | POS | ONLINE
+  reference      String?
+  idempotencyKey String          @unique
+  recordedBy     String?
+  createdAt      DateTime        @default(now())
+
+  @@index([patientId, createdAt])
+  @@index([createdAt])
+  @@map("gym_payment")
+}
+
+// ─── FitDesk: fitness assessment ─────────────────────────────────────────────
+
+// Health information. Everything the person answered is in payload, encrypted by the server
+// (see fitdesk/vault.ts), so a database copy alone reveals nothing. Once COMPLETED it cannot change.
+model FitnessAssessment {
+  id           String    @id @default(cuid())
+  patientId    String
+  patient      Patient   @relation(fields: [patientId], references: [id])
+  assessorId   String?
+  assessorName String
+  status       String    @default("DRAFT") // DRAFT | COMPLETED
+  sessionDate  DateTime  @default(now())
+  // A PAR-Q "yes". It means "ask a doctor first", never "cleared".
+  parqFlagged  Boolean   @default(false)
+  payload      String    @db.Text
+  completedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([patientId, sessionDate])
+  @@map("fitness_assessment")
+}
+
+// ─── FitDesk: trainers and workouts ──────────────────────────────────────────
+
+// A trainer's public details. The person is the existing User.
+model TrainerProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bio             String?  @db.Text
+  specializations String[] @default([])
+  certifications  Json     @default("[]") // [{ name, issuer?, year? }]
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("trainer_profile")
+}
+
+// Which trainer looks after which member. A member has at most one active trainer; history is kept.
+model TrainerAssignment {
+  id            String    @id @default(cuid())
+  trainerUserId String
+  trainer       User      @relation(fields: [trainerUserId], references: [id])
+  patientId     String
+  patient       Patient   @relation(fields: [patientId], references: [id])
+  assignedAt    DateTime  @default(now())
+  endedAt       DateTime?
+  assignedBy    String?
+
+  @@index([trainerUserId, endedAt])
+  @@index([patientId, endedAt])
+  @@map("trainer_assignment")
+}
+
+model Exercise {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  muscleGroup  String?
+  equipment    String?
+  instructions String?  @db.Text
+  active       Boolean  @default(true)
+  createdBy    String?
+  createdAt    DateTime @default(now())
+
+  items ProgramExercise[]
+
+  @@map("exercise")
+}
+
+model WorkoutProgram {
+  id        String    @id @default(cuid())
+  patientId String
+  patient   Patient   @relation(fields: [patientId], references: [id])
+  trainerId String? // the User who wrote it
+  name      String
+  goal      String?
+  status    String    @default("ACTIVE") // ACTIVE | COMPLETED | ARCHIVED
+  startsOn  DateTime  @db.Date
+  endsOn    DateTime? @db.Date
+  notes     String?   @db.Text
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  items ProgramExercise[]
+
+  @@index([patientId, status])
+  @@map("workout_program")
+}
+
+// One exercise on one weekday of a program. Retired, never deleted, so history stays whole.
+model ProgramExercise {
+  id            String         @id @default(cuid())
+  programId     String
+  program       WorkoutProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+  exerciseId    String
+  exercise      Exercise       @relation(fields: [exerciseId], references: [id])
+  dayOfWeek     Int // 1 Monday to 7 Sunday
+  position      Int            @default(0)
+  sets          Int
+  reps          String // "10" or "8-12"
+  restSeconds   Int?
+  weightKg      Float?
+  notes         String?
+  active        Boolean        @default(true)
+
+  completions ExerciseCompletion[]
+
+  @@index([programId, dayOfWeek])
+  @@map("program_exercise")
+}
+
+// A member ticking an exercise off. One per exercise per day: sending it again updates it.
+model ExerciseCompletion {
+  id                String          @id @default(cuid())
+  programExerciseId String
+  programExercise   ProgramExercise @relation(fields: [programExerciseId], references: [id])
+  patientId         String
+  patient           Patient         @relation(fields: [patientId], references: [id])
+  completedOn       DateTime        @db.Date
+  setsDone          Int
+  repsDone          String?
+  weightKg          Float?
+  note              String?
+  createdAt         DateTime        @default(now())
+
+  @@unique([programExerciseId, completedOn])
+  @@index([patientId, completedOn])
+  @@map("exercise_completion")
+}
+
+model ProgressCheckin {
+  id             String   @id @default(cuid())
+  patientId      String
+  patient        Patient  @relation(fields: [patientId], references: [id])
+  trainerId      String?
+  checkedOn      DateTime @db.Date
+  weightKg       Float?
+  bodyFatPercent Float?
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  @@index([patientId, checkedOn])
+  @@map("progress_checkin")
+}
+
+// ─── FitDesk: AFit and phone health data (file imports) ──────────────────────
+
+// The sync log. Written once with its final counts and never changed or deleted
+// (the server also blocks UPDATE and DELETE in the database; see fitdesk/afitLog.ts).
+model AfitImport {
+  id          String   @id @default(cuid())
+  patientId   String
+  patient     Patient  @relation(fields: [patientId], references: [id])
+  source      String // AFIT_CSV | APPLE_HEALTH | HEALTH_CONNECT
+  fileName    String
+  fileHash    String // sha256 of the file, to refuse the same file twice
+  uploadedBy  String
+  uploadedByMember Boolean @default(false)
+  outcome     String // IMPORTED | DUPLICATE_FILE | NOTHING_USABLE
+  rowsRead    Int      @default(0)
+  imported    Int      @default(0)
+  duplicates  Int      @default(0)
+  rejected    Int      @default(0)
+  otherProfiles Int    @default(0)
+  pending     Int      @default(0)
+  problems    Json     @default("[]") // first few reasons, no health values
+  createdAt   DateTime @default(now())
+
+  records AfitRecord[]
+
+  @@index([patientId, createdAt])
+  @@index([patientId, fileHash])
+  @@map("afit_import")
+}
+
+// One measurement in the canonical units (kg, %, kcal). Nothing missing is ever filled in.
+model AfitRecord {
+  id              String    @id @default(cuid())
+  importId        String
+  import          AfitImport @relation(fields: [importId], references: [id])
+  patientId       String
+  patient         Patient   @relation(fields: [patientId], references: [id])
+  source          String
+  measuredAt      DateTime
+  measuredKey     String // the minute it was taken, to spot the same reading twice
+  sourceProfile   String? // the name on the scale profile, when the file has one
+  profileMatch    String // MATCH | NO_PROFILE | MISMATCH
+  weightKg        Float?
+  bodyFatPercent  Float?
+  muscleMassKg    Float?
+  leanBodyMassKg  Float?
+  bodyWaterPercent Float?
+  boneMassKg      Float?
+  visceralFat     Float?
+  bmrKcal         Float?
+  bmi             Float?
+  status          String    @default("PENDING_REVIEW") // PENDING_REVIEW | CONFIRMED | REJECTED
+  reviewedBy      String?
+  reviewedAt      DateTime?
+  reviewNote      String?
+  createdAt       DateTime  @default(now())
+
+  @@unique([patientId, measuredKey])
+  @@index([patientId, status, measuredAt])
+  @@map("afit_record")
+}
+
+// ─── FitDesk: operations ─────────────────────────────────────────────────────
+
+model Department {
+  id        String   @id @default(cuid())
+  code      String   @unique // FITNESS | SPA | DENTAL | NUTRITION | FINANCE | PROCUREMENT | FACILITIES | ADMIN_HR
+  name      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  members      DepartmentMember[]
+  requests     OpsRequest[]
+  deliverables Deliverable[]
+  expenses     ExpenseClaim[]
+  items        InventoryItem[]
+
+  @@map("department")
+}
+
+model DepartmentMember {
+  id           String     @id @default(cuid())
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id])
+  userId       String
+  isLead       Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+
+  @@unique([departmentId, userId])
+  @@index([userId])
+  @@map("department_member")
+}
+
+// A service ticket, purchase, facilities or HR request. Its state only moves along allowed steps (fitdesk/ops/rules.ts).
+model OpsRequest {
+  id           String     @id @default(cuid())
+  reference    String     @unique
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id])
+  type         String // SERVICE | PURCHASE | FACILITY | HR | OTHER
+  title        String
+  description  String?    @db.Text
+  priority     String     @default("NORMAL") // LOW | NORMAL | HIGH | URGENT
+  status       String     @default("SUBMITTED")
+  requesterId  String
+  assigneeId   String?
+  decidedBy    String?
+  decidedAt    DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  events RequestEvent[]
+
+  @@index([status, createdAt])
+  @@index([requesterId])
+  @@index([departmentId, status])
+  @@map("ops_request")
+}
+
+// Every step a request has taken. Never edited.
+model RequestEvent {
+  id        String     @id @default(cuid())
+  requestId String
+  request   OpsRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  fromStatus String?
+  toStatus  String
+  actorId   String
+  actorName String
+  note      String?
+  createdAt DateTime   @default(now())
+
+  @@index([requestId, createdAt])
+  @@map("request_event")
+}
+
+model Deliverable {
+  id           String     @id @default(cuid())
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id])
+  title        String
+  description  String?    @db.Text
+  assigneeId   String
+  dueOn        DateTime?  @db.Date
+  status       String     @default("TODO") // TODO | IN_PROGRESS | BLOCKED | DONE
+  createdBy    String
+  completedAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([assigneeId, status])
+  @@index([departmentId, status])
+  @@map("deliverable")
+}
+
+model ExpenseClaim {
+  id           String     @id @default(cuid())
+  reference    String     @unique
+  claimantId   String
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id])
+  title        String
+  category     String
+  amountKobo   Int
+  incurredOn   DateTime   @db.Date
+  description  String?    @db.Text
+  status       String     @default("SUBMITTED") // SUBMITTED | APPROVED | REJECTED | PAID | CANCELLED
+  reviewedBy   String?
+  reviewedAt   DateTime?
+  reviewNote   String?
+  paidBy       String?
+  paidAt       DateTime?
+  paymentRef   String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  receipts ExpenseReceipt[]
+
+  @@index([claimantId, createdAt])
+  @@index([status, createdAt])
+  @@index([departmentId, createdAt])
+  @@map("expense_claim")
+}
+
+// Kept in the database because Render's disk is wiped on every deploy.
+model ExpenseReceipt {
+  id         String       @id @default(cuid())
+  claimId    String
+  claim      ExpenseClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  fileName   String
+  mimeType   String
+  size       Int
+  data       Bytes
+  uploadedBy String
+  createdAt  DateTime     @default(now())
+
+  @@index([claimId])
+  @@map("expense_receipt")
+}
+
+model InventoryItem {
+  id           String      @id @default(cuid())
+  sku          String      @unique
+  name         String
+  category     String?
+  unit         String      @default("unit")
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+  reorderLevel Int         @default(0)
+  // Kept equal to the sum of the movements, inside the same transaction that writes one.
+  onHand       Int         @default(0)
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+
+  movements InventoryMovement[]
+
+  @@map("inventory_item")
+}
+
+// The stock ledger. Rows are only ever added: a mistake is corrected by a new ADJUST movement.
+model InventoryMovement {
+  id             String        @id @default(cuid())
+  itemId         String
+  item           InventoryItem @relation(fields: [itemId], references: [id])
+  type           String // RECEIVE | ISSUE | ADJUST
+  quantity       Int // signed: positive adds stock, negative removes it
+  balanceAfter   Int
+  reason         String?
+  reference      String? // delivery note, request reference ...
+  requestId      String?
+  departmentId   String?
+  idempotencyKey String?       @unique
+  actorId        String
+  actorName      String
+  createdAt      DateTime      @default(now())
+
+  @@index([itemId, createdAt])
+  @@map("inventory_movement")
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
+  @@map("notification")
 }

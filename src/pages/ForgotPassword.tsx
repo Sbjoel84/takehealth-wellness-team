@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, ApiError } from "@/services/api";
-import loginImage from "@/assets/spa.png";
+import loginImage from "@/assets/spa.jpg";
 
 const ForgotPassword = () => {
   const { toast } = useToast();

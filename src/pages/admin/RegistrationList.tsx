@@ -1,3 +1,4 @@
+import { serverBase } from "@/services/server";
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertCircle, Loader2, RefreshCw, CheckCircle2, XCircle, Receipt } from "lucide-react";
-import { apiRequest, ApiError, BASE_URL, getToken } from "@/services/api";
+import { apiRequest, ApiError, getToken } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 
 interface Registration {
@@ -129,7 +130,7 @@ const RegistrationList = () => {
     const tab = window.open("", "_blank");
     try {
       const token = getToken();
-      const res = await fetch(`${BASE_URL}/api/registrations/${reg.id}/receipt`, {
+      const res = await fetch(`${await serverBase()}/api/registrations/${reg.id}/receipt`, {
         credentials: "include",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });

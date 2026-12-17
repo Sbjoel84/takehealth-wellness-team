@@ -1,0 +1,121 @@
+import { useState } from "react";
+import { Choice, Empty, ErrorNote, Loaded, Pages, Rows, Status, Text } from "@/components/ecosystem/common";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useLoad } from "@/hooks/useLoad";
+import { useToast } from "@/hooks/use-toast";
+import { dateText, errorText, post, query, whenText, words, type Meta } from "@/services/ecosystem";
+import { REQUEST_TYPES, type Dept, type Req, type ReqDetail } from "@/services/operations";
+
+const NEEDS_NOTE = ["REJECTED", "NEEDS_INFO"];
+const LABEL: Record<string, string> = { APPROVED: "Approve", REJECTED: "Reject", NEEDS_INFO: "Ask for information", SUBMITTED: "Send answer", IN_PROGRESS: "Start work", COMPLETED: "Mark complete", CANCELLED: "Cancel request" };
+
+function NewRequest({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
+  const { toast } = useToast();
+  const depts = useLoad<Dept[]>("/api/fitdesk/departments");
+  const [f, setF] = useState({ departmentId: "", type: "SERVICE", title: "", description: "", priority: "NORMAL" });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    setBusy(true); setError(null);
+    try {
+      await post("/api/fitdesk/requests", { ...f, description: f.description.trim() || undefined, title: f.title.trim() });
+      toast({ title: "Request sent" }); setF({ ...f, title: "", description: "" }); onDone(); onClose();
+    } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>New request</DialogTitle><DialogDescription>Purchases go to procurement, facilities requests to facilities, the rest to the department lead.</DialogDescription></DialogHeader>
+        <div className="space-y-4">
+          <Choice label="Department" value={f.departmentId} blank="Choose" onChange={(departmentId) => setF({ ...f, departmentId })} options={(depts.data ?? []).filter((d) => d.active).map((d) => [d.id, d.name])} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Choice label="Type" value={f.type} onChange={(type) => setF({ ...f, type })} options={REQUEST_TYPES} />
+            <Choice label="Priority" value={f.priority} onChange={(priority) => setF({ ...f, priority })} options={["LOW", "NORMAL", "HIGH", "URGENT"].map((p) => [p, words(p)] as [string, string])} />
+          </div>
+          <Text label="Title" value={f.title} onChange={(title) => setF({ ...f, title })} />
+          <Text label="Details" long value={f.description} onChange={(description) => setF({ ...f, description })} />
+          {error && <ErrorNote>{error}</ErrorNote>}
+          <Button className="w-full" onClick={send} disabled={busy || !f.departmentId || !f.title.trim()}>{busy ? "Sending…" : "Send request"}</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Detail({ id, onClose, onChanged }: { id: string | null; onClose: () => void; onChanged: () => void }) {
+  const { toast } = useToast();
+  const d = useLoad<ReqDetail>(id ? `/api/fitdesk/requests/${id}` : null);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const move = async (to: string) => {
+    setError(null);
+    try { await post(`/api/fitdesk/requests/${id}/transition`, { to, note: note.trim() || undefined }); toast({ title: "Updated" }); setNote(""); d.reload(); onChanged(); }
+    catch (err) { setError(errorText(err)); }
+  };
+  return (
+    <Dialog open={!!id} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-xl">
+        <Loaded state={d}>
+          {(r) => (
+            <div className="space-y-4">
+              <DialogHeader><DialogTitle>{r.title}</DialogTitle><DialogDescription>{r.reference} · {r.department} · {words(r.type)} · {words(r.priority)} priority</DialogDescription></DialogHeader>
+              <div className="flex items-center gap-2"><Status value={r.status} /><span className="text-sm text-muted-foreground">from {r.requester}</span></div>
+              {r.description && <p className="whitespace-pre-line text-sm">{r.description}</p>}
+              <ol className="space-y-2 border-l pl-4 text-sm">
+                {r.events.map((e) => <li key={e.id}><strong>{words(e.to)}</strong> by {e.by} <span className="text-muted-foreground">{whenText(e.at)}</span>{e.note && <p className="text-muted-foreground">{e.note}</p>}</li>)}
+              </ol>
+              {r.nextSteps.length > 0 && (
+                <div className="space-y-3 border-t pt-4">
+                  <Text label="Note (needed to reject or ask for information)" value={note} onChange={setNote} />
+                  {error && <ErrorNote>{error}</ErrorNote>}
+                  <div className="flex flex-wrap gap-2">{r.nextSteps.map((s) => <Button key={s} size="sm" variant={s === "APPROVED" || s === "COMPLETED" || s === "IN_PROGRESS" ? "default" : "outline"} onClick={() => move(s)} disabled={NEEDS_NOTE.includes(s) && !note.trim()}>{LABEL[s] ?? words(s)}</Button>)}</div>
+                </div>
+              )}
+            </div>
+          )}
+        </Loaded>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default function Requests() {
+  const [scope, setScope] = useState("mine");
+  const [status, setStatus] = useState("");
+  const [page, setPage] = useState(1);
+  const [open, setOpen] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const list = useLoad<{ data: Req[]; meta: Meta }>(`/api/fitdesk/requests${query({ scope, status, page, limit: 20 })}`);
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap gap-4">
+          <Choice label="Show" value={scope} onChange={(v) => { setScope(v); setPage(1); }} options={[["mine", "My requests"], ["inbox", "Waiting for my decision"], ["all", "Everything (managers)"]]} />
+          {scope !== "inbox" && <Choice label="Status" value={status} blank="Any" onChange={(v) => { setStatus(v); setPage(1); }} options={["SUBMITTED", "NEEDS_INFO", "APPROVED", "IN_PROGRESS", "COMPLETED", "REJECTED", "CANCELLED"].map((s) => [s, words(s)] as [string, string])} />}
+        </div>
+        <Button onClick={() => setCreating(true)}>New request</Button>
+      </div>
+      <Loaded state={list}>
+        {({ data, meta }) => data.length ? (
+          <>
+            <Rows head={["Request", "Department", "Type", "Status", "From", "Raised", ""]}>
+              {data.map((r) => (
+                <tr key={r.id}>
+                  <td><div className="font-medium">{r.title}</div><div className="text-xs text-muted-foreground">{r.reference}</div></td>
+                  <td>{r.department}</td><td>{words(r.type)}{r.priority === "URGENT" && <Badge variant="destructive" className="ml-2">Urgent</Badge>}</td>
+                  <td><Status value={r.status} /></td><td>{r.requester}</td><td>{dateText(r.createdAt)}</td>
+                  <td className="text-right"><Button size="sm" variant="outline" onClick={() => setOpen(r.id)}>Open</Button></td>
+                </tr>
+              ))}
+            </Rows>
+            <Pages meta={meta} onPage={setPage} />
+          </>
+        ) : <Empty title={scope === "inbox" ? "Nothing is waiting for you" : "No requests"} />}
+      </Loaded>
+      <NewRequest open={creating} onClose={() => setCreating(false)} onDone={list.reload} />
+      <Detail id={open} onClose={() => setOpen(null)} onChanged={list.reload} />
+    </div>
+  );
+}

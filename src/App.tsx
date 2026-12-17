@@ -9,10 +9,23 @@ import PrivateRoute from "./components/auth/PrivateRoute";
 import ClientRoute from "./components/auth/ClientRoute";
 import { AuthProvider } from "./hooks/useAuth";
 
+/** Pages people open most. They download while the first page is being read, so they open at once. */
+const popular: (() => Promise<unknown>)[] = [];
+const soon = (load: Parameters<typeof lazy>[0]) => {
+  popular.push(load);
+  return lazy(load);
+};
+const downloadPopular = () => {
+  const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+  if (connection?.saveData) return;
+  // A failure here is harmless: the page is asked for again when it is opened.
+  for (const load of popular) void load().catch(() => {});
+};
+
 // The facility marketplace loads only when someone opens it.
-const FacilityDirectory = lazy(() => import("./pages/facilities/FacilityDirectory"));
+const FacilityDirectory = soon(() => import("./pages/facilities/FacilityDirectory"));
 const FacilityProfilePage = lazy(() => import("./pages/facilities/FacilityProfilePage"));
-const PlansPage = lazy(() => import("./pages/PlansPage"));
+const PlansPage = soon(() => import("./pages/PlansPage"));
 const Marketplace = lazy(() => import("./pages/Marketplace"));
 const CarePage = lazy(() => import("./pages/client/CarePage"));
 const PaymentReturn = lazy(() => import("./pages/client/PaymentPages").then((m) => ({ default: m.PaymentReturn })));
@@ -29,16 +42,18 @@ const OnboardingSettings = lazy(() => import("./pages/admin/OnboardingSettings")
 const AuditLog = lazy(() => import("./pages/admin/AuditLog"));
 
 // Each page is downloaded when it is first opened, so visitors never load the admin area.
-const About = lazy(() => import("./pages/About"));
-const Services = lazy(() => import("./pages/Services"));
-const ServiceDetail = lazy(() => import("./pages/ServiceDetail"));
+const About = soon(() => import("./pages/About"));
+const Services = soon(() => import("./pages/Services"));
+const ServiceDetail = soon(() => import("./pages/ServiceDetail"));
 const PortalDashboard = lazy(() => import("./pages/portal/PortalDashboard"));
-const Contact = lazy(() => import("./pages/Contact"));
-const Health360 = lazy(() => import("./pages/Health360"));
-const Login = lazy(() => import("./pages/Login"));
-const Register = lazy(() => import("./pages/Register"));
+const Contact = soon(() => import("./pages/Contact"));
+const Health360 = soon(() => import("./pages/Health360"));
+const Login = soon(() => import("./pages/Login"));
+const Register = soon(() => import("./pages/Register"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const Gate = lazy(() => import("./pages/fitdesk/Gate"));
+const GateCheckin = lazy(() => import("./pages/fitdesk/GateCheckin"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const FAQs = lazy(() => import("./pages/FAQs"));
 const Privacy = lazy(() => import("./pages/Privacy"));
@@ -46,7 +61,7 @@ const Terms = lazy(() => import("./pages/Terms"));
 const Partners = lazy(() => import("./pages/Partners"));
 const Newsroom = lazy(() => import("./pages/Newsroom"));
 const Careers = lazy(() => import("./pages/Careers"));
-const GetStarted = lazy(() => import("./pages/GetStarted"));
+const GetStarted = soon(() => import("./pages/GetStarted"));
 const AdminLayout = lazy(() => import("./components/layout/AdminLayout"));
 const DashboardOverview = lazy(() => import("./pages/admin/DashboardOverview"));
 const ClientList = lazy(() => import("./pages/admin/ClientList"));
@@ -60,6 +75,14 @@ const ServiceProviderManagement = lazy(() => import("./pages/admin/ServiceProvid
 const ClientProgressTracking = lazy(() => import("./pages/admin/ClientProgressTracking"));
 const CommunicationHub = lazy(() => import("./pages/admin/CommunicationHub"));
 const DocumentsPage = lazy(() => import("./pages/admin/Documents"));
+const FitdeskOverview = lazy(() => import("./pages/admin/FitdeskOverview"));
+const GymPortal = lazy(() => import("./pages/portal/GymPortal"));
+const Operations = lazy(() => import("./pages/admin/Operations"));
+const AfitImports = lazy(() => import("./pages/admin/AfitImports"));
+const StaffAccess = lazy(() => import("./pages/admin/StaffAccess"));
+const TrainersWorkouts = lazy(() => import("./pages/admin/TrainersWorkouts"));
+const Assessments = lazy(() => import("./pages/admin/Assessments"));
+const GymMembership = lazy(() => import("./pages/admin/GymMembership"));
 const Settings = lazy(() => import("./pages/admin/Settings"));
 
 // Scroll to top on navigation
@@ -73,12 +96,19 @@ function ScrollToTop() {
   return null;
 }
 
-const App = () => (
+const App = () => {
+  useEffect(() => {
+    const timer = setTimeout(downloadPopular, 2_000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
   <AuthProvider>
   <TooltipProvider>
     <Toaster />
     <Sonner />
-    <BrowserRouter>
+    {/* Keeps the current page on screen until the next one is ready, instead of a spinner. */}
+    <BrowserRouter future={{ v7_startTransition: true }}>
       <ScrollToTop />
       <Suspense fallback={<PageLoader />}>
       <Routes>
@@ -99,6 +129,8 @@ const App = () => (
         <Route path="/news" element={<Newsroom />} />
         <Route path="/careers" element={<Careers />} />
         <Route path="/get-started" element={<GetStarted />} />
+        <Route path="/fitdesk" element={<Gate />} />
+        <Route path="/gate-checkin" element={<GateCheckin />} />
 
         {/* Facility marketplace: public */}
         <Route path="/facilities" element={<FacilityDirectory />} />
@@ -111,6 +143,7 @@ const App = () => (
         {/* Client Portal — protected, clients only */}
         <Route element={<ClientRoute />}>
           <Route path="/portal" element={<PortalDashboard />} />
+          <Route path="/portal/gym" element={<GymPortal />} />
           <Route path="/portal/care" element={<CarePage />} />
           <Route path="/portal/payments/:reference" element={<PaymentDetail />} />
           <Route path="/partner/facilities/:id" element={<FacilityWorkspace />} />
@@ -132,6 +165,13 @@ const App = () => (
             <Route path="progress" element={<ClientProgressTracking />} />
             <Route path="communications" element={<CommunicationHub />} />
             <Route path="documents" element={<DocumentsPage />} />
+            <Route path="fitdesk" element={<FitdeskOverview />} />
+            <Route path="gym" element={<GymMembership />} />
+            <Route path="assessments" element={<Assessments />} />
+            <Route path="trainers" element={<TrainersWorkouts />} />
+            <Route path="afit" element={<AfitImports />} />
+            <Route path="staff" element={<StaffAccess />} />
+            <Route path="operations" element={<Operations />} />
             <Route path="settings" element={<Settings />} />
             <Route path="facilities" element={<FacilityList />} />
             <Route path="facilities/:id" element={<FacilityReview />} />
@@ -159,6 +199,7 @@ const App = () => (
     </BrowserRouter>
   </TooltipProvider>
   </AuthProvider>
-);
+  );
+};
 
 export default App;

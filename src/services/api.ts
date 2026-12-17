@@ -1,11 +1,7 @@
+import { forgetRoute, serverBase } from "./server";
+
 // ─── Centralised API Service ──────────────────────────────────────────────────
 // Single source of truth for all HTTP calls.
-
-// In development the Vite proxy forwards /api to the backend, avoiding CORS. Set
-// VITE_BACKEND_PROXY to choose which one.
-// The live address is fixed here on purpose: a VITE_API_URL left over in the hosting
-// settings once sent every live login and registration to a retired server.
-export const BASE_URL = import.meta.env.DEV ? "" : "https://takehealth-wellness-team-backend.onrender.com";
 
 const REQUEST_TIMEOUT_MS = 90_000; // 90 s — enough for a Render cold start
 const MAX_RETRIES = 2;
@@ -76,7 +72,7 @@ export const apiRequest = async <T = unknown>(
 
     let res: Response;
     try {
-      res = await fetch(`${BASE_URL}${endpoint}`, {
+      res = await fetch(`${await serverBase()}${endpoint}`, {
         method,
         headers,
         credentials: "include",
@@ -85,6 +81,7 @@ export const apiRequest = async <T = unknown>(
       });
     } catch (err) {
       clearTimeout(timeoutId);
+      forgetRoute();
 
       if ((err as Error).name === "AbortError") {
         throw new ApiError(

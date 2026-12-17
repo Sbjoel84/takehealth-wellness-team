@@ -1,4 +1,5 @@
-import { ApiError, apiRequest, BASE_URL, getToken } from "./api";
+import { serverBase } from "@/services/server";
+import { ApiError, apiRequest, getToken } from "./api";
 
 /** Facilities, bookings, plans, payments, insurance and products. Amounts are in kobo. */
 
@@ -353,7 +354,7 @@ export async function openDocument(path: string) {
   const tab = window.open("", "_blank");
   try {
     const token = getToken();
-    const res = await fetch(`${BASE_URL}${path}`, {
+    const res = await fetch(`${await serverBase()}${path}`, {
       credentials: "include",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
