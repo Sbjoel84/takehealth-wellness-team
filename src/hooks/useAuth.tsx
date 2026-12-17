@@ -9,6 +9,7 @@ interface AuthContextType {
   login: (credentials: LoginCredentials) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
   logout: () => Promise<void>;
+  verifyCode: (code: string) => Promise<void>;
   isAdmin: boolean;
   isClient: boolean;
 }
@@ -60,6 +61,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   };
 
+  const verifyCode = async (code: string) => {
+    const response = await authService.verifyCode(code);
+    setUser((response.user as unknown) as User);
+  };
+
   const register = async (data: RegisterData) => {
     setIsLoading(true);
     try {
@@ -93,6 +99,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     login,
     register,
     logout,
+    verifyCode,
     isAdmin: isAdminRole(user?.role),
     isClient: !!user && !isAdminRole(user.role),
   };

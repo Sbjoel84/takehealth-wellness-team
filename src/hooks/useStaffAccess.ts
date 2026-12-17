@@ -14,10 +14,16 @@ export const ROUTE_PAGES: Record<string, string[]> = {
   ],
   "/admin/assessments": ["assessments.view", "assessments.write"],
   "/admin/staff": ["roles.manage", "staff.manage"],
+  "/admin/attendance": ["attendance.view", "attendance.manage"],
+  "/admin/approvals": ["requests.approve", "expenses.review", "reports.view"],
+  "/admin/announcements": ["requests.create", "announcements.publish"],
+  "/admin/my-pass": ["requests.create"],
 };
 
 export const canOpen = (path: string, pages: string[]) => {
-  const need = ROUTE_PAGES[path];
+  // A screen inside another (a member's page) follows its parent.
+  const key = Object.keys(ROUTE_PAGES).find((k) => path === k || path.startsWith(`${k}/`));
+  const need = key ? ROUTE_PAGES[key] : undefined;
   return !!need && need.some((p) => pages.includes(p));
 };
 

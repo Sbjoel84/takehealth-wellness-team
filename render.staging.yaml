@@ -1,0 +1,42 @@
+# The staging copy: a second, separate server and database for trying releases first.
+# Render dashboard -> New + -> Blueprint -> this repo -> Blueprint path: render.staging.yaml
+# It deploys the `staging` branch. Never give it the live DATABASE_URL or live keys.
+services:
+  - type: web
+    name: takehealth-staging-backend
+    runtime: node
+    plan: free
+    branch: staging
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npm run db:generate && npm run build
+    startCommand: npm run db:push && npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: staging
+      - key: PORT
+        value: "10000"
+      - key: BETTER_AUTH_URL
+        value: https://takehealth-staging-backend.onrender.com
+      # The staging website's address.
+      - key: FRONTEND_URL
+        sync: false
+      # A separate database, for example a new Neon project. Do not branch it from live data:
+      # that would copy real people's health records.
+      - key: DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: FITDESK_DATA_KEY
+        generateValue: true
+      - key: FITDESK_SIGNING_KEY
+        generateValue: true
+      - key: REGISTRATION_LIMIT_PER_IP
+        value: "100000"
+      - key: SENTRY_DSN
+        sync: false

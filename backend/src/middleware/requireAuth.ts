@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "../auth.js";
+import { lacksRequiredMfa, MFA_MESSAGE } from "../lib/staffMfa.js";
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace -- how Express types are extended
@@ -16,6 +17,10 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
     if (!session?.user) {
       res.status(401).json({ message: "Unauthorized" });
+      return;
+    }
+    if (await lacksRequiredMfa(session.user as Parameters<typeof lacksRequiredMfa>[0])) {
+      res.status(403).json({ message: MFA_MESSAGE, code: "MFA_REQUIRED" });
       return;
     }
     req.user = session.user as Request["user"];
@@ -37,6 +42,10 @@ export const requireAdmin = async (req: Request, res: Response, next: NextFuncti
     const role = (session.user as { role?: string }).role;
     if (role !== "ADMIN" && role !== "STAFF_ADMIN") {
       res.status(403).json({ message: "Forbidden: admin access required" });
+      return;
+    }
+    if (await lacksRequiredMfa(session.user as Parameters<typeof lacksRequiredMfa>[0])) {
+      res.status(403).json({ message: MFA_MESSAGE, code: "MFA_REQUIRED" });
       return;
     }
     req.user = session.user as Request["user"];

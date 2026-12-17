@@ -2,7 +2,7 @@ import { prisma } from "../db.js";
 import { audit, lock } from "../lib/audit.js";
 import { HttpError } from "../lib/http.js";
 import { isPin, hashPin, verifyPassToken, type Subject } from "./credentials.js";
-import { effectiveStatus, MEMBERSHIP_REFUSAL } from "./membership.js";
+import { effectiveStatus, MEMBERSHIP_REFUSAL, remainingDays } from "./membership.js";
 import { notify, peopleWith } from "./ops/notify.js";
 import { minutesLate } from "./lateness.js";
 
@@ -11,7 +11,7 @@ export const STALE_AFTER_MS = 16 * 60 * 60 * 1000;
 /** Two scans this close are one scan that arrived twice. */
 export const DUPLICATE_WINDOW_MS = 30 * 1000;
 
-export type Method = "GATE_QR" | "PASS_QR" | "PIN" | "MEMBER_NO" | "STAFF_CODE";
+export type Method = "GATE_QR" | "PASS_QR" | "PIN" | "MEMBER_NO" | "STAFF_CODE" | "DESK";
 
 export interface PunchResult {
   action: "CLOCK_IN" | "CLOCK_OUT";
@@ -20,6 +20,8 @@ export interface PunchResult {
   at: Date;
   durationMinutes?: number;
   lateMinutes?: number;
+  /** Members only, on the way in, so the desk can warn them to renew. */
+  daysRemaining?: number;
 }
 
 /** Works out who a typed value belongs to: a 4-digit PIN, a member number or a staff code. */
@@ -104,8 +106,11 @@ export function punch(subject: Subject, method: Method, recordedBy: { id: string
       };
     }
     // Leaving is always allowed. Entering needs a paid, running membership, judged by its dates.
+    let daysRemaining: number | undefined;
     if (isMember) {
-      const state = effectiveStatus(await tx.membership.findUnique({ where: { patientId: id } }), now);
+      const membership = await tx.membership.findUnique({ where: { patientId: id } });
+      const state = effectiveStatus(membership, now);
+      daysRemaining = remainingDays(membership, now);
       if (state !== "ACTIVE") {
         const [code, message] = MEMBERSHIP_REFUSAL[state];
         throw new HttpError(403, message, code);
@@ -119,6 +124,6 @@ export function punch(subject: Subject, method: Method, recordedBy: { id: string
       await audit(tx, recordedBy, { action: "STAFF_LATE", entityType: "user", entityId: id, detail: { lateMinutes } });
       await notify(tx, await peopleWith(tx, ["gym_admin", "org_admin"]), { type: "STAFF_LATE", title: `${name} clocked in ${lateMinutes} min late`, link: "/admin/fitdesk" }, id);
     }
-    return { action: "CLOCK_IN", kind: subject.kind, name, at: now, ...(lateMinutes != null && { lateMinutes }) };
+    return { action: "CLOCK_IN", kind: subject.kind, name, at: now, ...(lateMinutes != null && { lateMinutes }), ...(daysRemaining != null && { daysRemaining }) };
   });
 }

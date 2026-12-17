@@ -1,6 +1,7 @@
 import { prisma } from "../db.js";
 import { logActivity } from "./activity.js";
 import { audit } from "./audit.js";
+import { forgetOldKeys } from "./idempotency.js";
 import { getSetting } from "./settings.js";
 import { DAY, refreshStatuses } from "./subscriptions.js";
 
@@ -12,6 +13,7 @@ import { DAY, refreshStatuses } from "./subscriptions.js";
 export async function runJobs() {
   const now = new Date();
   await refreshStatuses(prisma);
+  await forgetOldKeys();
 
   let renewalReminders = 0;
   const due = await prisma.subscription.findMany({

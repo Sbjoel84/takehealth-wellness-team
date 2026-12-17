@@ -70,8 +70,14 @@ api.get("/dashboard", { summary: "Gym overview: members, attendance, revenue, re
       prisma.auditLog.findMany({ where: { action: { in: FITDESK_ACTIONS } }, orderBy: { createdAt: "desc" }, take: 10 }),
     ]);
 
+  const [holiday, lastMonth, newMembers, renewedCycles] = await Promise.all([
+    prisma.holiday.findUnique({ where: { day: new Date(`${day}T00:00:00Z`) } }),
+    prisma.gymPayment.aggregate({ _sum: { amountKobo: true }, where: { createdAt: { gte: startOf(`${lagosParts(new Date(monthStart.getTime() - 86_400_000)).day.slice(0, 7)}-01`), lt: monthStart } } }),
+    prisma.membership.count({ where: { createdAt: { gte: monthStart } } }),
+    prisma.membershipCycle.count({ where: { startsAt: { gte: monthStart } } }),
+  ]);
   const clockedIn = new Set(staffToday.map((a) => a.userId));
-  const absent = staff.filter((s) => {
+  const absent = holiday ? [] : staff.filter((s) => {
     const [h, m] = s.shiftStart.split(":").map(Number);
     return !clockedIn.has(s.userId) && minutes >= h * 60 + m + ABSENT_AFTER_MINUTES;
   });
@@ -103,10 +109,11 @@ api.get("/dashboard", { summary: "Gym overview: members, attendance, revenue, re
       staffCheckedInNow: staffIn,
     },
     revenue: {
-      todayKobo: today, monthToDateKobo: month, yearToDateKobo: year,
+      lastMonthKobo: lastMonth._sum.amountKobo ?? 0, todayKobo: today, monthToDateKobo: month, yearToDateKobo: year,
       byMonth: byMonth.map((r) => ({ month: r.month, totalKobo: Number(r.total) })),
     },
     planDistribution: plans,
+    growth: { newMembersThisMonth: newMembers, periodsStartedThisMonth: renewedCycles, activeSharePercent: active + expired ? Math.round((active / (active + expired)) * 100) : null },
     renewals: {
       endingWithin7Days: expiring7,
       endingWithin30Days: expiring30,

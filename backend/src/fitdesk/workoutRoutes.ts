@@ -134,14 +134,14 @@ api.delete("/programs/:id/items/:itemId", { summary: "Take an exercise out of a 
 
 api.post(
   "/members/:patientId/checkins",
-  { summary: "Record a progress check-in", status: 201, body: z.object({ checkedOn: day.optional(), weightKg: z.number().min(10).max(500).optional(), bodyFatPercent: z.number().min(1).max(75).optional(), notes: text(1000).optional() }) },
+  { summary: "Record a progress check-in", status: 201, body: z.object({ checkedOn: day.optional(), weightKg: z.number().min(10).max(500).optional(), bodyFatPercent: z.number().min(1).max(75).optional(), muscleMassKg: z.number().min(5).max(200).optional(), restingHr: z.number().int().min(25).max(220).optional(), steps: z.number().int().min(0).max(150_000).optional(), notes: text(1000).optional() }) },
   async ({ user, params, body }) => {
     const { access } = await need(user, "workouts.write");
     await reach(user, access, params.patientId);
     const today = lagosParts(new Date()).day;
     if ((body.checkedOn ?? today) > today) throw new HttpError(400, "A check-in cannot be dated in the future.");
-    if (body.weightKg === undefined && body.bodyFatPercent === undefined && !body.notes) throw new HttpError(400, "Record a weight, body fat or a note.");
-    return prisma.progressCheckin.create({ data: { patientId: params.patientId, trainerId: user.id, checkedOn: asDate(body.checkedOn ?? today), weightKg: body.weightKg, bodyFatPercent: body.bodyFatPercent, notes: body.notes } });
+    if (body.weightKg === undefined && body.bodyFatPercent === undefined && body.muscleMassKg === undefined && body.restingHr === undefined && body.steps === undefined && !body.notes) throw new HttpError(400, "Record a weight, body fat or a note.");
+    return prisma.progressCheckin.create({ data: { patientId: params.patientId, trainerId: user.id, checkedOn: asDate(body.checkedOn ?? today), weightKg: body.weightKg, bodyFatPercent: body.bodyFatPercent, muscleMassKg: body.muscleMassKg, restingHr: body.restingHr, steps: body.steps, notes: body.notes } });
   },
 );
 
@@ -149,7 +149,7 @@ api.get("/members/:patientId/checkins", { summary: "A member's progress check-in
   const { access } = await need(user, "workouts.view");
   await reach(user, access, params.patientId);
   const rows = await prisma.progressCheckin.findMany({ where: { patientId: params.patientId }, orderBy: { checkedOn: "desc" }, take: 100 });
-  return rows.map((c) => ({ id: c.id, checkedOn: asDay(c.checkedOn), weightKg: c.weightKg, bodyFatPercent: c.bodyFatPercent, notes: c.notes }));
+  return rows.map((c) => ({ id: c.id, checkedOn: asDay(c.checkedOn), weightKg: c.weightKg, bodyFatPercent: c.bodyFatPercent, muscleMassKg: c.muscleMassKg, restingHr: c.restingHr, steps: c.steps, notes: c.notes }));
 });
 
 /* ---------------- the member's own side ---------------- */

@@ -7,9 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { ApiError } from "../services/api";
-import { authService } from "@/services/authService";
+import { authService, TwoFactorRequired } from "@/services/authService";
 import { isAdminRole } from "@/services/types";
 import { fitdeskApi } from "@/services/fitdesk";
+import { GoogleButton } from "@/components/fitdesk/GoogleButton";
 import { useAuth } from "@/hooks/useAuth";
 import loginImage from "@/assets/spa.jpg";
 
@@ -21,7 +22,10 @@ const Login = () => {
     password: "",
   });
   const { toast } = useToast();
-  const { login } = useAuth();
+  const { login, verifyCode } = useAuth();
+  // Set once the password was accepted and the account has two-step sign-in.
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState("");
   const navigate = useNavigate();
   const location = useLocation();
   const origin = (location.state as { from?: { pathname: string; search?: string } })?.from;
@@ -39,7 +43,8 @@ const Login = () => {
     setIsLoading(true);
 
     try {
-      await login({ email: formData.email, password: formData.password });
+      if (needsCode) await verifyCode(code.trim());
+      else await login({ email: formData.email, password: formData.password });
 
       const isAdmin = isAdminRole(authService.getStoredUser<{ role?: string }>()?.role);
       // FitDesk staff (trainer, reception, department roles) work in the admin area too.
@@ -52,6 +57,10 @@ const Login = () => {
       toast({ title: "Login Successful", description: "Welcome back!" });
       navigate(dest, { replace: true });
     } catch (error) {
+      if (error instanceof TwoFactorRequired) {
+        setNeedsCode(true);
+        return;
+      }
       const message =
         error instanceof ApiError
           ? error.message
@@ -59,7 +68,7 @@ const Login = () => {
       const wrongDetails = error instanceof ApiError && error.status === 401;
       toast({
         title: "Login Failed",
-        description: wrongDetails
+        description: wrongDetails && !needsCode
           ? `${message}. If you have just registered, you can sign in once our team approves your registration.`
           : message,
         variant: "destructive",
@@ -92,6 +101,13 @@ const Login = () => {
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-6">
+            {needsCode ? (
+              <div className="space-y-2">
+                <Label htmlFor="code">Code from your authenticator app</Label>
+                <Input id="code" inputMode="text" autoComplete="one-time-code" autoFocus required value={code} onChange={(e) => setCode(e.target.value)} />
+                <p className="text-sm text-muted-foreground">Lost your phone? Enter one of your backup codes instead.</p>
+              </div>
+            ) : (<>
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input
@@ -135,10 +151,13 @@ const Login = () => {
               </div>
             </div>
 
+            </>)}
+
             <Button type="submit" size="lg" className="w-full" disabled={isLoading}>
-              {isLoading ? "Signing in..." : "Sign In"}
+              {isLoading ? "Signing in..." : needsCode ? "Verify code" : "Sign In"}
             </Button>
           </form>
+            <GoogleButton />
 
           <p className="text-center text-muted-foreground mt-8">
             Don't have an account?{" "}

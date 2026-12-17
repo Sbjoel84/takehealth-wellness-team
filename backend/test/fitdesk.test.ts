@@ -19,6 +19,8 @@ const { parseAfitCsv, parseAppleHealth, parseHealthConnect, parseWhen, toKg, cla
 const { nameMatches, initialStatus } = await import("../src/fitdesk/afit.js");
 const ops = await import("../src/fitdesk/ops/rules.js");
 const { windowFor } = await import("../src/fitdesk/ops/reportRoutes.js");
+const { currentStreak, longestStreak, achievements, heatmap, hourly, lagosStamp } = await import("../src/fitdesk/insights.js");
+const { signedChange } = await import("../src/fitdesk/ops/rules.js");
 const { resolveAccess, can, ROLES } = await import("../src/fitdesk/permissions.js");
 
 describe("permissions", () => {
@@ -367,6 +369,37 @@ describe("lateness", () => {
   });
 });
 
+describe("journey figures", () => {
+  it("counts a streak that is still open today", () => {
+    assert.equal(currentStreak(["2026-12-14", "2026-12-15", "2026-12-16"], "2026-12-17"), 3);
+    assert.equal(currentStreak(["2026-12-14", "2026-12-15"], "2026-12-17"), 0);
+    assert.equal(longestStreak(["2026-11-30", "2026-12-01", "2026-12-01", "2026-12-02", "2026-12-09"]), 3);
+  });
+  it("awards only what the records show", () => {
+    const earned = (weights: number[], target: number | null) => achievements({ visitDays: ["2026-12-01"], weights, targetWeightKg: target }).filter((a) => a.earned).map((a) => a.code);
+    assert.deepEqual(earned([], null), ["FIRST_VISIT"]);
+    assert.deepEqual(earned([90, 79], 80), ["FIRST_VISIT", "TARGET_WEIGHT"]);
+    assert.deepEqual(earned([90, 85], 80), ["FIRST_VISIT"]);
+    assert.deepEqual(earned([79], 80), ["FIRST_VISIT"]);
+  });
+  it("buckets arrivals by Lagos day and hour", () => {
+    const lateSunday = new Date("2026-12-13T23:30:00Z"); // 00:30 Monday in Lagos
+    assert.equal(lagosStamp(lateSunday), "2026-12-14");
+    assert.equal(heatmap([lateSunday])[0][0], 1);
+    assert.equal(hourly([lateSunday])[0], 1);
+  });
+  it("gives announcement and report pages to the right roles", () => {
+    const pages = (role: string) => resolveAccess({ role: "STAFF", assignment: { role, pages: [], active: true } }).pages;
+    assert.ok(pages("gym_admin").includes("announcements.publish"));
+    assert.ok(!pages("receptionist").includes("announcements.publish"));
+    assert.ok(pages("trainer").includes("reports.submit"));
+  });
+  it("treats wasted and transferred stock as stock going out", () => {
+    assert.equal(signedChange("WASTAGE", 2), -2);
+    assert.equal(signedChange("TRANSFER", 5), -5);
+  });
+});
+
 describe("attendance (database)", { skip: !DB }, () => {
   let prisma: import("@prisma/client").PrismaClient;
   let punch: typeof import("../src/fitdesk/attendance.js").punch;
@@ -460,6 +493,7 @@ describe("attendance (database)", { skip: !DB }, () => {
     await prisma.attendance.updateMany({ where: { patientId }, data: { checkInAt: new Date(Date.now() - 3600_000) } });
     assert.equal((await punch(subject, "PIN", null)).action, "CLOCK_OUT");
     await prisma.membership.delete({ where: { id: membershipId } });
+    await prisma.attendance.deleteMany(); // or the departure just above counts as a double scan
     await assert.rejects(punch(subject, "PIN", null), { code: "NO_MEMBERSHIP" });
     membershipId = (await prisma.membership.create({ data: { patientId, status: "ACTIVE", expiresAt: new Date(Date.now() + 30 * DAY) } })).id;
   });

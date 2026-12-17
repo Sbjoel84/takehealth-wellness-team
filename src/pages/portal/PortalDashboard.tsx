@@ -180,6 +180,9 @@ const PortalDashboard = () => {
           <Button asChild size="sm" variant="outline">
             <Link to="/partner">My facility</Link>
           </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/security">Security &amp; privacy</Link>
+          </Button>
         </div>
 
         {error && !loading && (

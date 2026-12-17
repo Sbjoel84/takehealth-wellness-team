@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLoad } from "@/hooks/useLoad";
 import { useToast } from "@/hooks/use-toast";
-import { dateText, dayKey, errorText, naira, remove, put, words } from "@/services/ecosystem";
+import { dateText, dayKey, errorText, naira, patch, remove, put, toKobo, words } from "@/services/ecosystem";
 import type { Dept, Report, Staff } from "@/services/operations";
 
 function People({ dept, manage, onClose, onChanged }: { dept: Dept | null; manage: boolean; onClose: () => void; onChanged: () => void }) {
@@ -49,14 +49,24 @@ export default function DepartmentsReports({ pages }: { pages: string[] }) {
   const [period, setPeriod] = useState("daily");
   const [date, setDate] = useState(dayKey());
   const canReport = pages.includes("reports.view") || manage;
+  const { toast } = useToast();
+  const setBudget = async (d: Dept) => {
+    const typed = window.prompt(`Monthly budget for ${d.name}, in naira`, d.monthlyBudgetKobo != null ? String(d.monthlyBudgetKobo / 100) : "");
+    if (typed === null) return;
+    const value = typed.trim() === "" ? null : toKobo(typed);
+    if (typed.trim() !== "" && value === null) return toast({ title: "Enter an amount in naira.", variant: "destructive" });
+    try { await patch(`/api/fitdesk/departments/${d.id}`, { monthlyBudgetKobo: value }); depts.reload(); }
+    catch (err) { toast({ title: errorText(err), variant: "destructive" }); }
+  };
   const report = useLoad<Report>(canReport ? `/api/fitdesk/ops/reports?period=${period}&date=${date}` : null);
   return (
     <div className="space-y-8">
       <Loaded state={depts}>
         {(rows) => (
-          <Rows head={["Department", "Lead", "People", ""]}>
+          <Rows head={["Department", "Lead", "People", "Spent / budget this month", ""]}>
             {rows.map((d) => (
               <tr key={d.id}><td className="font-medium">{d.name}</td><td>{d.leads.map((l) => l.name).join(", ") || <span className="text-amber-700">No lead yet</span>}</td><td>{d.headcount}</td>
+                <td>{naira(d.spentThisMonthKobo)} / {d.monthlyBudgetKobo != null ? naira(d.monthlyBudgetKobo) : "not set"}{manage && <Button size="sm" variant="link" onClick={() => setBudget(d)}>Set</Button>}</td>
                 <td className="text-right">{(manage || pages.includes("requests.approve")) && <Button size="sm" variant="outline" onClick={() => setOpen(d)}>{manage ? "Manage people" : "See people"}</Button>}</td></tr>
             ))}
           </Rows>

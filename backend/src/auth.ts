@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { bearer } from "better-auth/plugins/bearer";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import { prisma } from "./db.js";
 import { allowedOrigins, MOBILE_APP_ORIGIN } from "./lib/origins.js";
 import { CLIENT_IP_HEADERS } from "./lib/rateLimit.js";
@@ -9,9 +10,33 @@ export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: "postgresql" }),
   // The mobile app sends its session token in an Authorization header, not a cookie,
   // and so does the website when third-party cookies are blocked.
-  plugins: [bearer()],
+  // twoFactor first: it withdraws the session before bearer hands out its token.
+  plugins: [twoFactor({ issuer: "TakeHealth" }), bearer()],
+  appName: "TakeHealth",
+
+  // Google sign-in skips the code step, so people with two-step sign-in on must use their password.
+  databaseHooks: {
+    session: {
+      create: {
+        before: async (session, ctx) => {
+          if (!ctx?.path?.startsWith("/callback")) return;
+          const user = await prisma.user.findUnique({ where: { id: session.userId }, select: { twoFactorEnabled: true } });
+          if (user?.twoFactorEnabled) return false;
+        },
+      },
+    },
+  },
 
   emailAndPassword: { enabled: true },
+
+  // Google sign-in is off until both values are set. It only signs in people who already have an
+  // account: it never creates one, so it cannot be used to claim someone else's records.
+  ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && {
+    socialProviders: {
+      google: { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET, disableSignUp: true, disableImplicitSignUp: true },
+    },
+    account: { accountLinking: { enabled: true, trustedProviders: ["google"] } },
+  }),
 
   user: {
     additionalFields: {

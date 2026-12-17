@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useLoad } from "@/hooks/useLoad";
 import { useToast } from "@/hooks/use-toast";
 import { errorText, post, query, whenText, words, type Meta } from "@/services/ecosystem";
-import type { Item, Move } from "@/services/operations";
+import type { Dept, Item, Move } from "@/services/operations";
 
 function MoveDialog({ item, onClose, onDone }: { item: Item | null; onClose: () => void; onDone: () => void }) {
   const { toast } = useToast();
@@ -16,11 +16,14 @@ function MoveDialog({ item, onClose, onDone }: { item: Item | null; onClose: () 
   const [reference, setReference] = useState("");
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [error, setError] = useState<string | null>(null);
+  const [to, setTo] = useState("");
+  const depts = useLoad<Dept[]>(item ? "/api/fitdesk/departments" : null);
   const send = async () => {
+    if (type === "TRANSFER" && !to) return setError("Choose where it is going.");
     const quantity = Number(qty);
     if (!Number.isInteger(quantity) || quantity === 0) return setError("Enter a whole number.");
     try {
-      await post(`/api/fitdesk/inventory/${item!.id}/movements`, { type, quantity, reason: reason.trim() || undefined, reference: reference.trim() || undefined, idempotencyKey: key });
+      await post(`/api/fitdesk/inventory/${item!.id}/movements`, { type, quantity, reason: reason.trim() || undefined, reference: reference.trim() || undefined, idempotencyKey: key, departmentId: type === "TRANSFER" ? to : undefined });
       toast({ title: "Stock updated" }); setKey(crypto.randomUUID()); setQty(""); setReason(""); setError(null); onDone(); onClose();
     } catch (err) { setError(errorText(err)); }
   };
@@ -29,9 +32,10 @@ function MoveDialog({ item, onClose, onDone }: { item: Item | null; onClose: () 
       <DialogContent>
         <DialogHeader><DialogTitle>{item?.name}</DialogTitle><DialogDescription>{item?.onHand} {item?.unit} in stock now.</DialogDescription></DialogHeader>
         <div className="space-y-4">
-          <Choice label="What happened" value={type} onChange={setType} options={[["RECEIVE", "Stock received"], ["ISSUE", "Stock issued out"], ["ADJUST", "Correct the count (+ or −)"]]} />
+          <Choice label="What happened" value={type} onChange={setType} options={[["RECEIVE", "Stock received"], ["ISSUE", "Stock issued out"], ["WASTAGE", "Wasted or damaged"], ["TRANSFER", "Transferred to another department"], ["ADJUST", "Correct the count (+ or −)"]]} />
           <Text label={type === "ADJUST" ? "Change (e.g. -2 or 3)" : "Quantity"} inputMode="numeric" value={qty} onChange={setQty} />
-          <Text label={type === "ADJUST" ? "Why (required)" : "Reason (optional)"} value={reason} onChange={setReason} />
+          {type === "TRANSFER" && <Choice label="To department" blank="Choose" value={to} onChange={setTo} options={(depts.data ?? []).map((d) => [d.id, d.name])} />}
+          <Text label={type === "ADJUST" || type === "WASTAGE" ? "Why (required)" : "Reason (optional)"} value={reason} onChange={setReason} />
           <Text label="Reference (delivery note, request…)" value={reference} onChange={setReference} />
           {error && <ErrorNote>{error}</ErrorNote>}
           <Button className="w-full" onClick={send}>Save</Button>
@@ -66,22 +70,24 @@ export default function Inventory({ pages }: { pages: string[] }) {
   const list = useLoad<{ data: Item[]; meta: Meta }>(`/api/fitdesk/inventory${query({ search: f.search, lowOnly: f.low, page: f.page, limit: 25 })}`);
   const [moving, setMoving] = useState<Item | null>(null);
   const [ledger, setLedger] = useState<Item | null>(null);
-  const [n, setN] = useState({ sku: "", name: "", unit: "unit", reorderLevel: "0" });
+  const [n, setN] = useState({ sku: "", name: "", unit: "unit", reorderLevel: "0", minLevel: "0", location: "", custodian: "" });
   const [error, setError] = useState<string | null>(null);
   const add = async () => {
     try {
-      await post("/api/fitdesk/inventory", { sku: n.sku.trim(), name: n.name.trim(), unit: n.unit.trim() || "unit", reorderLevel: Number(n.reorderLevel) || 0 });
-      setN({ sku: "", name: "", unit: "unit", reorderLevel: "0" }); setError(null); list.reload(); toast({ title: "Item added" });
+      await post("/api/fitdesk/inventory", { sku: n.sku.trim(), name: n.name.trim(), unit: n.unit.trim() || "unit", reorderLevel: Number(n.reorderLevel) || 0, minLevel: Number(n.minLevel) || 0, location: n.location.trim() || undefined, custodian: n.custodian.trim() || undefined });
+      setN({ sku: "", name: "", unit: "unit", reorderLevel: "0", minLevel: "0", location: "", custodian: "" }); setError(null); list.reload(); toast({ title: "Item added" });
     } catch (err) { setError(errorText(err)); }
   };
   return (
     <div className="space-y-4">
       {manage && (
-        <div className="grid items-end gap-3 rounded-lg border p-4 sm:grid-cols-[1fr_2fr_1fr_1fr_auto]">
+        <div className="grid items-end gap-3 rounded-lg border p-4 sm:grid-cols-4">
           <Text label="SKU" value={n.sku} onChange={(sku) => setN({ ...n, sku })} /><Text label="Name" value={n.name} onChange={(name) => setN({ ...n, name })} />
           <Text label="Unit" value={n.unit} onChange={(unit) => setN({ ...n, unit })} /><Text label="Reorder at" inputMode="numeric" value={n.reorderLevel} onChange={(reorderLevel) => setN({ ...n, reorderLevel })} />
+          <Text label="Minimum level" inputMode="numeric" value={n.minLevel} onChange={(minLevel) => setN({ ...n, minLevel })} />
+          <Text label="Location" value={n.location} onChange={(location) => setN({ ...n, location })} /><Text label="Custodian" value={n.custodian} onChange={(custodian) => setN({ ...n, custodian })} />
           <Button onClick={add} disabled={!n.sku.trim() || !n.name.trim()}>Add item</Button>
-          {error && <div className="sm:col-span-5"><ErrorNote>{error}</ErrorNote></div>}
+          {error && <div className="sm:col-span-4"><ErrorNote>{error}</ErrorNote></div>}
         </div>
       )}
       <div className="grid gap-4 sm:grid-cols-2 lg:max-w-2xl">
@@ -94,7 +100,7 @@ export default function Inventory({ pages }: { pages: string[] }) {
             <Rows head={["Item", "In stock", "Reorder at", "Department", ""]}>
               {data.map((i) => (
                 <tr key={i.id} className={i.active ? "" : "opacity-50"}>
-                  <td><div className="font-medium">{i.name}</div><div className="text-xs text-muted-foreground">{i.sku}</div></td>
+                  <td><div className="font-medium">{i.name}</div><div className="text-xs text-muted-foreground">{[i.sku, i.location, i.custodian, i.minLevel ? `min ${i.minLevel}` : null].filter(Boolean).join(" · ")}</div></td>
                   <td>{i.onHand} {i.unit}{i.low && <Badge variant="destructive" className="ml-2">Low</Badge>}</td><td>{i.reorderLevel || "–"}</td><td>{i.department ?? "–"}</td>
                   <td className="space-x-2 whitespace-nowrap text-right">{manage && i.active && <Button size="sm" onClick={() => setMoving(i)}>Update stock</Button>}<Button size="sm" variant="outline" onClick={() => setLedger(i)}>Ledger</Button></td>
                 </tr>

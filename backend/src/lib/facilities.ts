@@ -114,8 +114,8 @@ export function toPublic(f: PublicRow, now = new Date()) {
 /* ---------------- free times and booking ---------------- */
 
 /** Visits that take up a time. An online booking left unpaid gives its time back. */
-async function occupying(now: Date): Promise<Prisma.AppointmentWhereInput> {
-  const { paymentHoldMinutes } = await getSetting("booking");
+async function occupying(db: Db, now: Date): Promise<Prisma.AppointmentWhereInput> {
+  const { paymentHoldMinutes } = await getSetting("booking", db);
   return {
     status: { in: ["PENDING", "CONFIRMED", "RESCHEDULED"] },
     NOT: {
@@ -140,13 +140,13 @@ export async function slotsFor(
   options: { duration?: number | null; exceptId?: string } = {},
 ): Promise<Map<string, Date[]>> {
   const now = new Date();
-  const { maxDaysAhead } = await getSetting("booking");
+  const { maxDaysAhead } = await getSetting("booking", db);
   const from = dayStart(date);
   const bookable = from.getTime() < now.getTime() + maxDaysAhead * DAY;
   const busy = bookable
     ? await db.appointment.findMany({
         where: {
-          ...(await occupying(now)),
+          ...(await occupying(db, now)),
           // By provider, so visits TakeHealth arranges for the facility count as well.
           providerId: { in: facilities.flatMap((f) => f.providerId ?? []) },
           // From the day before, for a long visit that runs past midnight.

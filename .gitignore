@@ -63,3 +63,8 @@ coverage
 
 # OS specific
 Thumbs.db
+
+# Database backups hold personal data
+backups/
+*.dump
+*.dump.enc

@@ -1,4 +1,5 @@
 import { useSearchParams } from "react-router-dom";
+import { DeptReports } from "@/components/fitdesk/DeptReports";
 import { Loaded, Title } from "@/components/ecosystem/common";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLoad } from "@/hooks/useLoad";
@@ -25,12 +26,14 @@ const Operations = () => {
               {(pages.includes("inventory.view") || pages.includes("inventory.manage")) && <TabsTrigger value="inventory">Inventory</TabsTrigger>}
               {pages.includes("requests.create") && <TabsTrigger value="deliverables">Deliverables</TabsTrigger>}
               <TabsTrigger value="departments">Departments</TabsTrigger>
+              {pages.includes("reports.submit") && <TabsTrigger value="reports">My reports</TabsTrigger>}
             </TabsList>
             <TabsContent value="requests"><Requests /></TabsContent>
             <TabsContent value="expenses"><Expenses pages={pages} /></TabsContent>
             <TabsContent value="inventory"><Inventory pages={pages} /></TabsContent>
             <TabsContent value="deliverables"><Deliverables pages={pages} /></TabsContent>
             <TabsContent value="departments"><DepartmentsReports pages={pages} /></TabsContent>
+            <TabsContent value="reports"><DeptReports canSend /></TabsContent>
           </Tabs>
         )}
       </Loaded>

@@ -82,7 +82,7 @@ export const mayReviewExpense = (reviewerId: string, claimantId: string, holdsRe
 
 /* ---------------- stock ---------------- */
 
-export type MovementType = "RECEIVE" | "ISSUE" | "ADJUST";
+export type MovementType = "RECEIVE" | "ISSUE" | "ADJUST" | "TRANSFER" | "WASTAGE";
 /** The signed change a movement makes. ADJUST is given already signed; RECEIVE and ISSUE are positive amounts. */
 export function signedChange(type: MovementType, quantity: number): number {
   if (!Number.isInteger(quantity) || quantity === 0) throw new Error("The quantity must be a whole number that is not zero");

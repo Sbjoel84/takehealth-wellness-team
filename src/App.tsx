@@ -8,6 +8,8 @@ import Index from "./pages/Index";
 import PrivateRoute from "./components/auth/PrivateRoute";
 import ClientRoute from "./components/auth/ClientRoute";
 import { AuthProvider } from "./hooks/useAuth";
+import { ConnectionBanner } from "./components/system/ConnectionBanner";
+import { ErrorBoundary } from "./components/system/ErrorBoundary";
 
 /** Pages people open most. They download while the first page is being read, so they open at once. */
 const popular: (() => Promise<unknown>)[] = [];
@@ -80,6 +82,13 @@ const GymPortal = lazy(() => import("./pages/portal/GymPortal"));
 const Operations = lazy(() => import("./pages/admin/Operations"));
 const AfitImports = lazy(() => import("./pages/admin/AfitImports"));
 const StaffAccess = lazy(() => import("./pages/admin/StaffAccess"));
+const Attendance = lazy(() => import("./pages/admin/Attendance"));
+const MemberPage = lazy(() => import("./pages/admin/MemberPage"));
+const Approvals = lazy(() => import("./pages/admin/Approvals"));
+const Announcements = lazy(() => import("./pages/admin/Announcements"));
+const MyPass = lazy(() => import("./pages/admin/MyPass"));
+const Security = lazy(() => import("./pages/Security"));
+const GoogleReturn = lazy(() => import("./pages/GoogleReturn"));
 const TrainersWorkouts = lazy(() => import("./pages/admin/TrainersWorkouts"));
 const Assessments = lazy(() => import("./pages/admin/Assessments"));
 const GymMembership = lazy(() => import("./pages/admin/GymMembership"));
@@ -106,10 +115,12 @@ const App = () => {
   <AuthProvider>
   <TooltipProvider>
     <Toaster />
+    <ConnectionBanner />
     <Sonner />
     {/* Keeps the current page on screen until the next one is ready, instead of a spinner. */}
     <BrowserRouter future={{ v7_startTransition: true }}>
       <ScrollToTop />
+      <ErrorBoundary>
       <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/" element={<Index />} />
@@ -150,6 +161,9 @@ const App = () => {
           <Route path="/partner/organisations/:id" element={<OrganisationWorkspace />} />
         </Route>
 
+        <Route path="/auth/google" element={<GoogleReturn />} />
+        <Route path="/security" element={<Security />} />
+
         {/* Admin Dashboard Routes — protected */}
         <Route element={<PrivateRoute />}>
           <Route path="/admin" element={<AdminLayout />}>
@@ -171,6 +185,11 @@ const App = () => {
             <Route path="trainers" element={<TrainersWorkouts />} />
             <Route path="afit" element={<AfitImports />} />
             <Route path="staff" element={<StaffAccess />} />
+            <Route path="attendance" element={<Attendance />} />
+            <Route path="gym/members/:patientId" element={<MemberPage />} />
+            <Route path="approvals" element={<Approvals />} />
+            <Route path="announcements" element={<Announcements />} />
+            <Route path="my-pass" element={<MyPass />} />
             <Route path="operations" element={<Operations />} />
             <Route path="settings" element={<Settings />} />
             <Route path="facilities" element={<FacilityList />} />
@@ -196,6 +215,7 @@ const App = () => {
         <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>
+      </ErrorBoundary>
     </BrowserRouter>
   </TooltipProvider>
   </AuthProvider>

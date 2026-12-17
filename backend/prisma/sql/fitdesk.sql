@@ -30,3 +30,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "patient_pinHash_key" ON "patient"("pinHash");
 -- expense_claim, expense_receipt, inventory_item, inventory_movement, notification.
 -- Rollback: DROP TABLE "notification", "inventory_movement", "inventory_item", "expense_receipt", "expense_claim",
 --   "deliverable", "request_event", "ops_request", "department_member", "department";
+
+-- Parity with FitDesk OS (all additive).
+-- New tables: member_fitness_profile, fitdesk_holiday, wellness_entry, training_session, department_report, announcement.
+-- New nullable or defaulted columns on: trainer_profile, ops_request, inventory_item, deliverable, department, expense_claim, gym_plan.
+-- Rollback: DROP TABLE "member_fitness_profile", "fitdesk_holiday", "wellness_entry", "training_session", "department_report", "announcement";
+-- The added columns can stay: the older code ignores them.

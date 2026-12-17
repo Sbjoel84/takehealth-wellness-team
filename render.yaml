@@ -54,6 +54,15 @@ services:
         generateValue: true
       - key: FITDESK_SIGNING_KEY
         generateValue: true
+      # Error tracking. Leave unset until you have a Sentry project.
+      - key: SENTRY_DSN
+        sync: false
+      # Set to "true" once every member of staff has set up two-step sign-in.
+      - key: REQUIRE_STAFF_MFA
+        sync: false
+      # Lets password hashing use more than four threads on larger instances.
+      - key: UV_THREADPOOL_SIZE
+        value: "8"
       # Leave unset to take payments by bank transfer. Setting it switches to Paystack.
       - key: PAYSTACK_SECRET_KEY
         sync: false

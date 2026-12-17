@@ -217,6 +217,8 @@ const Register = () => {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify(payload),
+          // A slow third party must not hold up a registration that has already succeeded.
+          signal: AbortSignal.timeout(8_000),
         }).catch(() => { /* non-critical */ });
       }
 

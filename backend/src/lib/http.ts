@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { requireAdmin, requireAuth } from "../middleware/requireAuth.js";
+import { reportError } from "./observability.js";
 
 /** An error whose message is safe and useful to show to the person. */
 export class HttpError extends Error {
@@ -74,7 +75,8 @@ export function sendError(err: unknown, res: Response) {
     }
   }
   // The message only: request bodies can hold health or bank details.
-  console.error("Request failed:", (err as Error).message);
+  res.locals.reported = true;
+  reportError(err, { requestId: res.locals.requestId });
   res.status(500).json({ message: "Server error" });
 }
 

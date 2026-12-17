@@ -45,6 +45,8 @@ export const PAGES = [
   "departments.manage", // departments, members, deliverables for any department
   "reports.view", // operations reports and department performance
   "dashboard.view", // the executive overview: revenue, attendance, alerts
+  "announcements.publish", // publish official announcements
+  "reports.submit", // send a department report for review
   "roles.manage", // assign roles and pages (super admin only)
 ] as const;
 export type Page = (typeof PAGES)[number];
@@ -59,9 +61,9 @@ export const DEFAULT_PAGES: Record<FitdeskRole, Page[]> = {
   org_admin: ORGANISATION,
   gym_admin: MANAGEMENT,
   receptionist: ["requests.create", "expenses.create", "attendance.kiosk", "attendance.view", "members.manage", "membership.view", "membership.manage"],
-  trainer: ["requests.create", "expenses.create", "attendance.view", "membership.view", "assessments.view", "assessments.write", "workouts.view", "workouts.write", "afit.manage"],
-  dept_lead: ["requests.create", "requests.approve", "expenses.create", "inventory.view"],
-  dept_staff: ["requests.create", "expenses.create"],
+  trainer: ["reports.submit", "requests.create", "expenses.create", "attendance.view", "membership.view", "assessments.view", "assessments.write", "workouts.view", "workouts.write", "afit.manage"],
+  dept_lead: ["reports.submit", "requests.create", "requests.approve", "expenses.create", "inventory.view"],
+  dept_staff: ["reports.submit", "requests.create", "expenses.create"],
   ordinary_staff: ["requests.create", "expenses.create"],
   finance_reviewer: ["requests.create", "expenses.create", "expenses.review", "reports.view"],
   procurement_reviewer: ["requests.create", "requests.approve", "expenses.create", "inventory.view", "inventory.manage"],

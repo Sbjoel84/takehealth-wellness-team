@@ -12,6 +12,7 @@ import { useLoad } from "@/hooks/useLoad";
 import { dateText, errorText, post, timeText, words, type Meta } from "@/services/ecosystem";
 import { useToast } from "@/hooks/use-toast";
 import { AfitPanel } from "@/components/fitdesk/AfitPanel";
+import { AnnouncementsSection, MyProgress } from "@/components/fitdesk/MemberExtras";
 import { fitdeskApi, type Checkin, type MemberOverview, type MyAssessment, type MyWorkouts, type Visit, WEEKDAYS } from "@/services/fitdesk";
 
 const REFRESH_MS = 45_000; // a pass is good for one minute and one scan
@@ -47,7 +48,7 @@ const STYLE: Record<string, string> = {
   PENDING: "bg-amber-100 text-amber-800", CANCELLED: "bg-slate-200 text-slate-700", NONE: "bg-slate-200 text-slate-700",
 };
 
-interface MyTrainer { trainer: { name: string; bio: string | null; specializations: string[]; certifications: { name: string; issuer?: string; year?: number }[] } | null }
+interface MyTrainer { trainer: { title: string | null; experienceYears: number | null; philosophy: string | null; studioLocation: string | null; availableHours: string | null; languages: string[]; name: string; bio: string | null; specializations: string[]; certifications: { name: string; issuer?: string; year?: number }[] } | null }
 
 function Trainer() {
   const t = useLoad<MyTrainer>("/api/fitdesk/me/trainer");
@@ -59,7 +60,9 @@ function Trainer() {
           <CardContent className="space-y-2 text-sm">
             {trainer ? (
               <>
-                <p className="font-medium">{trainer.name}</p>
+                <p className="font-medium">{trainer.name}{trainer.title && <span className="ml-2 font-normal text-muted-foreground">{trainer.title}</span>}</p>
+                <p className="text-xs text-muted-foreground">{[trainer.experienceYears != null && `${trainer.experienceYears} years' experience`, trainer.studioLocation, trainer.availableHours, trainer.languages?.join(", ")].filter(Boolean).join(" · ")}</p>
+                {trainer.philosophy && <p className="italic">{trainer.philosophy}</p>}
                 {trainer.specializations.length > 0 && <p className="text-muted-foreground">{trainer.specializations.join(" · ")}</p>}
                 {trainer.bio && <p>{trainer.bio}</p>}
                 {trainer.certifications.length > 0 && <ul className="list-disc pl-5 text-muted-foreground">{trainer.certifications.map((c, i) => <li key={i}>{[c.name, c.issuer, c.year].filter(Boolean).join(", ")}</li>)}</ul>}
@@ -235,6 +238,8 @@ export default function GymPortal() {
             ) : <Empty title="No visits yet">Your visits appear here after you clock in at the gate.</Empty>}
           </Loaded>
         </section>
+        <AnnouncementsSection />
+        <MyProgress />
         <Workouts />
         <Checkins />
         <Assessments />

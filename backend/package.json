@@ -14,10 +14,12 @@
     "db:migrate": "prisma migrate deploy",
     "db:push": "node prisma/push-if-changed.mjs",
     "db:seed": "tsx prisma/seed.ts",
-    "test": "node --import tsx --test --test-concurrency=1 test/ecosystem.test.ts test/fitdesk.test.ts"
+    "test": "node --import tsx --test --test-concurrency=1 test/contract.test.ts test/overload.test.ts test/reliability.test.ts test/ecosystem.test.ts test/fitdesk.test.ts",
+    "worker": "node dist/worker.js"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
+    "@sentry/node": "^11.28.0",
     "better-auth": "^1.2.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",

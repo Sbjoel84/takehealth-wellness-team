@@ -1,3 +1,4 @@
+import { BusyHours } from "@/components/fitdesk/BusyHours";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Empty, Loaded, Rows, Title } from "@/components/ecosystem/common";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,6 +31,8 @@ const FitdeskOverview = () => {
               <Tile label="Visitors today" value={d.attendance.visitorsToday} note={d.attendance.ratePercent == null ? "No active members" : `${d.attendance.ratePercent}% of active members`} />
               <Tile label="Revenue this month" value={naira(d.revenue.monthToDateKobo)} note={`Today ${naira(d.revenue.todayKobo)} · Year ${naira(d.revenue.yearToDateKobo)}`} />
             </div>
+            <p className="text-sm text-muted-foreground">Last month {naira(d.revenue.lastMonthKobo)}. {d.growth.newMembersThisMonth} new membership(s) and {d.growth.periodsStartedThisMonth} membership period(s) started this month. {d.growth.activeSharePercent ?? "–"}% of current and lapsed members are active.</p>
+            <BusyHours />
 
             <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
               <Card>

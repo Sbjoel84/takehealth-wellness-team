@@ -14,11 +14,20 @@ const profileBody = z.object({
   bio: text(2000).optional(),
   specializations: z.array(filled(60)).max(20).optional(),
   certifications: z.array(certification).max(30).optional(),
+  title: text(80).optional(), experienceYears: z.number().int().min(0).max(70).optional(), philosophy: text(2000).optional(),
+  studioLocation: text(120).optional(), availableHours: text(120).optional(), languages: z.array(filled(40)).max(10).optional(),
   active: z.boolean().optional(),
 });
 
-const publicProfile = (p: { bio: string | null; specializations: string[]; certifications: unknown } | null) =>
-  p ? { bio: p.bio, specializations: p.specializations, certifications: p.certifications } : { bio: null, specializations: [], certifications: [] };
+interface Profile {
+  bio: string | null; specializations: string[]; certifications: unknown; title: string | null; experienceYears: number | null;
+  philosophy: string | null; studioLocation: string | null; availableHours: string | null; languages: string[];
+}
+const publicProfile = (p: Profile | null) => ({
+  bio: p?.bio ?? null, specializations: p?.specializations ?? [], certifications: p?.certifications ?? [], title: p?.title ?? null,
+  experienceYears: p?.experienceYears ?? null, philosophy: p?.philosophy ?? null, studioLocation: p?.studioLocation ?? null,
+  availableHours: p?.availableHours ?? null, languages: p?.languages ?? [],
+});
 
 async function requireTrainer(userId: string) {
   const a = await prisma.fitdeskAssignment.findUnique({ where: { userId } });

@@ -19,6 +19,9 @@ model User {
   updatedAt     DateTime
   role          String   @default("CLIENT")
 
+  twoFactorEnabled Boolean?    @default(false)
+  twoFactors       TwoFactor[]
+
   sessions Session[]
   accounts Account[]
   patient  Patient?
@@ -84,6 +87,32 @@ model Verification {
   updatedAt  DateTime?
 
   @@map("verification")
+}
+
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String    @db.Text
+  userId                  String
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("two_factor")
+}
+
+/// Remembers answers to repeated requests, so a retry cannot act twice. Kept one day.
+model IdempotencyKey {
+  key         String   @id
+  requestHash String
+  status      Int?
+  response    String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("idempotency_key")
 }
 
 // ─── Application tables ───────────────────────────────────────────────────────
@@ -1097,6 +1126,7 @@ model GymPlan {
 
   cycles MembershipCycle[]
 
+  features     String[] @default([])
   @@map("gym_plan")
 }
 
@@ -1199,6 +1229,12 @@ model TrainerProfile {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
+  title           String?
+  experienceYears Int?
+  philosophy      String?  @db.Text
+  studioLocation  String?
+  availableHours  String?
+  languages       String[] @default([])
   @@map("trainer_profile")
 }
 
@@ -1302,6 +1338,9 @@ model ProgressCheckin {
   checkedOn      DateTime @db.Date
   weightKg       Float?
   bodyFatPercent Float?
+  muscleMassKg   Float?
+  restingHr      Int?
+  steps          Int?
   notes          String?
   createdAt      DateTime @default(now())
 
@@ -1386,6 +1425,8 @@ model Department {
   expenses     ExpenseClaim[]
   items        InventoryItem[]
 
+  description       String?
+  monthlyBudgetKobo Int?
   @@map("department")
 }
 
@@ -1422,6 +1463,11 @@ model OpsRequest {
 
   events RequestEvent[]
 
+  neededBy         DateTime? @db.Date
+  quantity         Int?
+  specification    String?   @db.Text
+  estimatedCostKobo Int?
+  sharedService    String?
   @@index([status, createdAt])
   @@index([requesterId])
   @@index([departmentId, status])
@@ -1458,6 +1504,9 @@ model Deliverable {
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
+  progress         Int     @default(0)
+  priority         String  @default("MEDIUM")
+  definitionOfDone String? @db.Text
   @@index([assigneeId, status])
   @@index([departmentId, status])
   @@map("deliverable")
@@ -1486,6 +1535,7 @@ model ExpenseClaim {
 
   receipts ExpenseReceipt[]
 
+  supplier     String?
   @@index([claimantId, createdAt])
   @@index([status, createdAt])
   @@index([departmentId, createdAt])
@@ -1524,6 +1574,9 @@ model InventoryItem {
 
   movements InventoryMovement[]
 
+  location     String?
+  custodian    String?
+  minLevel     Int         @default(0)
   @@map("inventory_item")
 }
 
@@ -1561,4 +1614,96 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@map("notification")
+}
+
+/// Gym details about a member that the clinical record does not hold.
+model MemberFitnessProfile {
+  patientId      String   @id
+  heightCm       Float?
+  targetWeightKg Float?
+  goal           String?
+  allergies      String?
+  afitProfileId  String?
+  updatedAt      DateTime @updatedAt
+
+  @@map("member_fitness_profile")
+}
+
+model Holiday {
+  day  DateTime @id @db.Date
+  name String
+
+  @@map("fitdesk_holiday")
+}
+
+/// What a member logs about their own day.
+model WellnessEntry {
+  id             String   @id @default(cuid())
+  patientId      String
+  day            DateTime @db.Date
+  weightKg       Float?
+  muscleMassKg   Float?
+  bodyFatPercent Float?
+  restingHr      Int?
+  steps          Int?
+  calories       Int?
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  @@unique([patientId, day])
+  @@map("wellness_entry")
+}
+
+model TrainingSession {
+  id            String   @id @default(cuid())
+  patientId     String
+  trainerUserId String
+  day           DateTime @db.Date
+  startTime     String
+  durationMin   Int
+  title         String
+  focus         String?
+  notes         String?  @db.Text
+  completed     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([trainerUserId, day])
+  @@index([patientId, day])
+  @@map("training_session")
+}
+
+model DeptReport {
+  id             String    @id @default(cuid())
+  departmentId   String
+  type           String
+  periodLabel    String
+  highlights     String    @db.Text
+  challenges     String?   @db.Text
+  summary        String?   @db.Text
+  status         String    @default("SUBMITTED")
+  submittedBy    String
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  feedback       String?
+  fileName       String?
+  fileMimeType   String?
+  fileData       Bytes?
+  createdAt      DateTime  @default(now())
+
+  @@index([departmentId, createdAt])
+  @@map("department_report")
+}
+
+model Announcement {
+  id            String   @id @default(cuid())
+  title         String
+  message       String   @db.Text
+  priority      String   @default("STANDARD")
+  audience      String   @default("ALL")
+  createdBy     String
+  createdByName String
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("announcement")
 }

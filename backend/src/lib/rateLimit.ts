@@ -25,6 +25,11 @@ export const publicFormLimit = (limit = 30) =>
     message: { success: false, message: "Too many attempts. Please wait 15 minutes and try again." },
   });
 
+/**
+ * Registration has its own, higher limit: at a launch or an event many phones share one address.
+ */
+export const registrationLimit = () => publicFormLimit(Number(process.env.REGISTRATION_LIMIT_PER_IP) || 100);
+
 /** Counts only failed attempts, so a busy gate is not slowed but guessing PINs is. */
 export const failedAttemptLimit = (limit = 30, minutes = 5) =>
   rateLimit({

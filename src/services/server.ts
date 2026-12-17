@@ -8,6 +8,15 @@ const DIRECT = "https://takehealth-wellness-team-backend.onrender.com";
 // out. vercel.json passes /api on to the same server through this website's own address.
 const VIA_WEBSITE = "";
 
+// A staging copy of the website talks to the staging server. The setting is ignored on the live
+// address, so a value left in the hosting settings cannot send real visitors elsewhere.
+const LIVE_HOSTS = ["takehealthglobal.com", "www.takehealthglobal.com", "takehealth-wellness-team.vercel.app"];
+const isLive = () => LIVE_HOSTS.includes(window.location.hostname);
+const staging = () => (isLive() ? undefined : (import.meta.env.VITE_STAGING_API_URL as string | undefined));
+
+/** The website's own address when it passes /api on, so that sign-in cookies are first-party. */
+export const sessionBase = () => (isLive() ? VIA_WEBSITE : null);
+
 /** How long the direct way gets on its own. It is preferred because it is one step shorter. */
 const HEAD_START_MS = 2_500;
 /** Enough for the server to wake up. */
@@ -50,6 +59,8 @@ export async function findRoute(): Promise<string> {
 export async function serverBase(): Promise<string> {
   // In development the Vite proxy forwards /api. Set VITE_BACKEND_PROXY to choose where to.
   if (import.meta.env.DEV) return "";
+  const test = staging();
+  if (test) return test.replace(/\/+$/, "");
   chosen ??= sessionStorage.getItem(REMEMBERED);
   if (chosen !== null) return chosen;
   finding ??= findRoute().finally(() => {

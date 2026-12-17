@@ -5,7 +5,7 @@ import { logActivity } from "../lib/activity.js";
 import {
   createAccount, ensureHashed, hashPassword, verifyPassword, MAX_PASSWORD, MIN_PASSWORD,
 } from "../lib/accounts.js";
-import { publicFormLimit } from "../lib/rateLimit.js";
+import { publicFormLimit, registrationLimit } from "../lib/rateLimit.js";
 import { readReceipt, sendReceipt } from "../lib/receipts.js";
 
 const router = Router();
@@ -21,7 +21,7 @@ const registrationListSelect = {
 } as const;
 
 // Public — anyone can submit a registration intake
-router.post("/", publicFormLimit(), async (req: Request, res: Response): Promise<void> => {
+router.post("/", registrationLimit(), async (req: Request, res: Response): Promise<void> => {
   try {
     const {
       fullName, email, phone, dateOfBirth, gender, maritalStatus,

@@ -1,12 +1,40 @@
 import { apiRequest } from "./api";
+import { forgetCopies } from "./resilience";
+import { serverBase, sessionBase } from "./server";
+
+/** The password was right, and a code from the person's authenticator app is now needed. */
+export class TwoFactorRequired extends Error {}
 
 export const authService = {
+  /** The second step. A backup code works when the phone is lost. */
+  async verifyCode(code: string) {
+    const backup = !/^\d{6}$/.test(code);
+    const data = await apiRequest<{ token: string; user: Record<string, unknown> }>(
+      `/api/auth/two-factor/${backup ? "verify-backup-code" : "verify-totp"}`,
+      "POST",
+      { code }
+    );
+    localStorage.setItem("token", data.token);
+    localStorage.setItem("user", JSON.stringify(data.user));
+    return data;
+  },
+
   async login(credentials: { email: string; password: string }) {
-    const data = await apiRequest<{ token: string | null; user: Record<string, unknown> }>(
+    const body = { ...credentials, rememberMe: true };
+    const data = await apiRequest<{ token: string | null; user: Record<string, unknown>; twoFactorRedirect?: boolean }>(
       "/api/auth/sign-in/email",
       "POST",
-      { ...credentials, rememberMe: true }
+      body
     );
+    if (data.twoFactorRedirect) {
+      // Ask again through the website's own address, so the browser keeps the cookie the code
+      // step needs. Only people with two-step sign-in pay for this second request.
+      const own = sessionBase();
+      if (own !== null && own !== (await serverBase())) {
+        await fetch(`${own}/api/auth/sign-in/email`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      }
+      throw new TwoFactorRequired();
+    }
     if (data.token) localStorage.setItem("token", data.token);
     if (data.user) localStorage.setItem("user", JSON.stringify(data.user));
     return data;
@@ -70,6 +98,7 @@ export const authService = {
   clearStoredAuth() {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
+    forgetCopies();
   },
 };
 

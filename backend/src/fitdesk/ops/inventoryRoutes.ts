@@ -11,10 +11,11 @@ const api = apiGroup("/api/fitdesk", "FitDesk: inventory", "user");
 const itemBody = z.object({
   sku: filled(40).transform((s) => s.toUpperCase()), name: filled(120), category: text(60).optional(), unit: text(20).default("unit"),
   departmentId: z.string().optional(), reorderLevel: z.number().int().min(0).max(1_000_000).default(0),
+  minLevel: z.number().int().min(0).max(1_000_000).default(0), location: text(80).optional(), custodian: text(80).optional(),
 });
 
-const shape = (i: { id: string; sku: string; name: string; category: string | null; unit: string; onHand: number; reorderLevel: number; active: boolean; department?: { name: string } | null }) => ({
-  id: i.id, sku: i.sku, name: i.name, category: i.category, unit: i.unit, onHand: i.onHand, reorderLevel: i.reorderLevel, active: i.active,
+const shape = (i: { id: string; sku: string; name: string; category: string | null; unit: string; onHand: number; reorderLevel: number; active: boolean; minLevel: number; location: string | null; custodian: string | null; department?: { name: string } | null }) => ({
+  id: i.id, sku: i.sku, name: i.name, category: i.category, unit: i.unit, onHand: i.onHand, reorderLevel: i.reorderLevel, minLevel: i.minLevel, location: i.location, custodian: i.custodian, active: i.active,
   department: i.department?.name ?? null, low: isLow(i.onHand, i.reorderLevel),
 });
 
@@ -54,13 +55,14 @@ api.post(
   {
     summary: "Receive, issue or adjust stock. Safe to send twice with the same key", status: 201,
     body: z.object({
-      type: z.enum(["RECEIVE", "ISSUE", "ADJUST"]), quantity: z.number().int().min(-1_000_000).max(1_000_000), reason: text(300).optional(), reference: text(80).optional(),
+      type: z.enum(["RECEIVE", "ISSUE", "ADJUST", "TRANSFER", "WASTAGE"]), quantity: z.number().int().min(-1_000_000).max(1_000_000), reason: text(300).optional(), reference: text(80).optional(),
       requestId: z.string().optional(), departmentId: z.string().optional(), idempotencyKey: z.string().trim().min(8).max(80).optional(),
     }),
   },
   async ({ user, params, body }) => {
     await opsActor(user, ["inventory.manage"]);
-    if (body.type === "ADJUST" && !body.reason?.trim()) throw new HttpError(400, "Say why the count is being corrected.");
+    if (["ADJUST", "WASTAGE"].includes(body.type) && !body.reason?.trim()) throw new HttpError(400, "Say why this stock is being corrected or written off.");
+    if (body.type === "TRANSFER" && !body.departmentId) throw new HttpError(400, "Choose the department the stock is going to.");
     let change: number;
     try { change = signedChange(body.type, body.quantity); } catch (e) { throw new HttpError(400, (e as Error).message); }
     return prisma.$transaction(async (tx) => {

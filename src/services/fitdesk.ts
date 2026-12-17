@@ -19,6 +19,7 @@ export interface PunchResult {
   at: string;
   durationMinutes?: number;
   lateMinutes?: number;
+  daysRemaining?: number;
 }
 
 export const fitdeskApi = {
@@ -29,15 +30,17 @@ export const fitdeskApi = {
   pass: () => get<{ token: string; expiresAt: string }>("/api/fitdesk/me/pass"),
 };
 
+export const LOW_DAYS = 5;
 export const describePunch = (r: PunchResult) =>
   r.action === "CLOCK_IN"
-    ? `${r.name} clocked in${r.lateMinutes ? ` (${r.lateMinutes} min late)` : ""}.`
+    ? `${r.name} clocked in${r.lateMinutes ? ` (${r.lateMinutes} min late)` : ""}.${r.daysRemaining != null && r.daysRemaining <= LOW_DAYS ? ` Only ${r.daysRemaining} day${r.daysRemaining === 1 ? "" : "s"} left: please renew.` : ""}`
     : `${r.name} clocked out${r.durationMinutes != null ? ` after ${r.durationMinutes} min` : ""}.`;
 
 /* ---------------- gym membership. Amounts are in kobo ---------------- */
 
 export type MembershipState = "NONE" | "PENDING" | "ACTIVE" | "EXPIRED" | "FROZEN" | "CANCELLED";
 export interface GymPlan {
+  features?: string[];
   id: string;
   name: string;
   description: string | null;
@@ -119,7 +122,8 @@ export interface Dashboard {
   };
   members: { active: number; expired: number; frozen: number; pending: number; checkedInNow: number };
   attendance: { visitorsToday: number; ratePercent: number | null; staffCheckedInNow: number };
-  revenue: { todayKobo: number; monthToDateKobo: number; yearToDateKobo: number; byMonth: { month: string; totalKobo: number }[] };
+  growth: { newMembersThisMonth: number; periodsStartedThisMonth: number; activeSharePercent: number | null };
+  revenue: { lastMonthKobo: number; todayKobo: number; monthToDateKobo: number; yearToDateKobo: number; byMonth: { month: string; totalKobo: number }[] };
   planDistribution: { name: string; members: number }[];
   renewals: {
     endingWithin7Days: number; endingWithin30Days: number;
@@ -142,14 +146,14 @@ export interface MyAssessment {
 /* ---------------- trainers and workouts ---------------- */
 
 export interface Certification { name: string; issuer?: string; year?: number }
-export interface Trainer { userId: string; name: string; active: boolean; clients: number; bio: string | null; specializations: string[]; certifications: Certification[] }
+export interface Trainer { userId: string; name: string; active: boolean; clients: number; bio: string | null; specializations: string[]; certifications: Certification[]; title: string | null; experienceYears: number | null; philosophy: string | null; studioLocation: string | null; availableHours: string | null; languages: string[] }
 export interface Exercise { id: string; name: string; muscleGroup: string | null; equipment: string | null; instructions: string | null; active: boolean }
 export interface ProgramItem {
   id: string; exerciseId: string; exercise: string; muscleGroup: string | null; dayOfWeek: number; sets: number; reps: string;
   restSeconds: number | null; weightKg: number | null; notes: string | null;
 }
 export interface Program { id: string; name: string; goal: string | null; status: "ACTIVE" | "COMPLETED" | "ARCHIVED"; startsOn: string; endsOn: string | null; notes: string | null; items: ProgramItem[] }
-export interface Checkin { id: string; checkedOn: string; weightKg: number | null; bodyFatPercent: number | null; notes: string | null }
+export interface Checkin { id: string; checkedOn: string; weightKg: number | null; bodyFatPercent: number | null; muscleMassKg: number | null; restingHr: number | null; steps: number | null; notes: string | null }
 export interface MyClient { patientId: string; name: string; memberNumber: string | null; phone: string | null; since: string }
 export interface TrainerReport {
   from: string; to: string; days: number;

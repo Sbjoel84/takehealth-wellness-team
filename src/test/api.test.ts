@@ -132,12 +132,17 @@ describe("apiRequest — HTTP errors", () => {
     });
   });
 
-  it("throws ApiError with status 503", async () => {
-    mockFetch(503, {});
-    await expect(apiRequest("/api/test")).rejects.toMatchObject({
-      status: 503,
-      message: "Service unavailable. Please try again later.",
-    });
+  it("keeps trying a busy server, then throws ApiError with status 503", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}", { status: 503, headers: { "content-type": "application/json" } }));
+      const result = expect(apiRequest("/api/test")).rejects.toMatchObject({ status: 503, message: "Service unavailable. Please try again later." });
+      await vi.runAllTimersAsync();
+      await result;
+      expect(fetchSpy).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("clears session and redirects on 401", async () => {
@@ -178,19 +183,22 @@ describe("apiRequest — network errors", () => {
       });
       await vi.runAllTimersAsync();
       await result;
-      expect(fetchSpy.mock.calls.length - callsBefore).toBe(3);
+      expect(fetchSpy.mock.calls.length - callsBefore).toBe(5);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("throws ApiError with status 408 on timeout (AbortError)", async () => {
-    const abortError = new DOMException("Aborted", "AbortError");
-    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(abortError);
-    await expect(apiRequest("/api/test")).rejects.toMatchObject({
-      status: 408,
-      message: "Request timed out — the server may be waking up. Please try again in a moment.",
-    });
+  it("throws ApiError with status 408 when every try times out", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(globalThis, "fetch").mockRejectedValue(new DOMException("Aborted", "AbortError"));
+      const result = expect(apiRequest("/api/test")).rejects.toMatchObject({ status: 408 });
+      await vi.runAllTimersAsync();
+      await result;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("throws ApiError immediately when offline", async () => {
@@ -201,6 +209,64 @@ describe("apiRequest — network errors", () => {
       message: "You are offline. Please check your connection.",
     });
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+// ─── Bad networks ────────────────────────────────────────────────────────────
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const keyOf = (call: unknown[]) => (call[1] as { headers: Record<string, string> }).headers["Idempotency-Key"];
+
+describe("apiRequest — retries that cannot act twice", () => {
+  it("repeats a lost payment with the same key, and uses a new one next time", async () => {
+    vi.useFakeTimers();
+    try {
+      const spy = vi.spyOn(globalThis, "fetch")
+        .mockRejectedValueOnce(new Error("lost"))
+        .mockImplementation(async () => json(201, { ok: true }));
+      const first = apiRequest("/api/pay", "POST", { amount: 1 });
+      await vi.runAllTimersAsync();
+      await first;
+      await apiRequest("/api/pay", "POST", { amount: 1 });
+      const [a, b, c] = spy.mock.calls.map(keyOf);
+      expect(a).toBeTruthy();
+      expect(b).toBe(a);
+      expect(c).not.toBe(a);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the key when the person presses the button again after giving up", async () => {
+    vi.useFakeTimers();
+    try {
+      const spy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("lost"));
+      for (let press = 0; press < 2; press++) {
+        const result = expect(apiRequest("/api/order", "POST", { item: 2 })).rejects.toBeInstanceOf(ApiError);
+        await vi.runAllTimersAsync();
+        await result;
+      }
+      expect(new Set(spy.mock.calls.map(keyOf)).size).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never repeats an account request on its own", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("lost"));
+    await expect(apiRequest("/api/auth/change-password", "POST", {})).rejects.toBeInstanceOf(ApiError);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("apiRequest — saved copies", () => {
+  it("shows the last announcements when offline, but never stores health readings", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => json(200, [{ id: "a" }]));
+    await apiRequest("/api/fitdesk/announcements");
+    await apiRequest("/api/fitdesk/me/wellness");
+    Object.defineProperty(navigator, "onLine", { value: false, writable: true, configurable: true });
+    await expect(apiRequest("/api/fitdesk/announcements")).resolves.toEqual([{ id: "a" }]);
+    await expect(apiRequest("/api/fitdesk/me/wellness")).rejects.toBeInstanceOf(ApiError);
   });
 });
 

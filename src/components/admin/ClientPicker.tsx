@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { clientService } from "@/services/clientService";
+import { get, query } from "@/services/ecosystem";
 
 export interface PickedClient {
   id: string;
@@ -38,8 +38,7 @@ export function ClientPicker({
     if (term.length < 2) return;
     let current = true;
     const timer = setTimeout(() => {
-      clientService
-        .getClients({ limit: 8, search: term })
+      get<{ data: Found[] }>(`/api/fitdesk/members/search${query({ search: term, limit: 8 })}`)
         .then((res) => current && setResults(res.data))
         .catch(() => current && setFailed(true));
     }, 300);

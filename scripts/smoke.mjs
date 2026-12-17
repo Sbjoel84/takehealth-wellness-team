@@ -24,6 +24,7 @@ const check = async (name, path, expect, headers = {}) => {
 
 await check("server is up", "/health", [200]);
 await check("database is reachable", "/health/database", [200]);
+await check("ready to serve", "/health/ready", [200]);
 for (const path of ["/api/fitdesk/me", "/api/fitdesk/gate", "/api/fitdesk/dashboard", "/api/fitdesk/staff/all", "/api/fitdesk/memberships", "/api/fitdesk/notifications"]) {
   await check(`anonymous refused: ${path}`, path, [401, 403]);
 }

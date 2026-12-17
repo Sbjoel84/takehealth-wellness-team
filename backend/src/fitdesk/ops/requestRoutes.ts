@@ -2,8 +2,8 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { audit, lock } from "../../lib/audit.js";
-import { apiGroup, filled, HttpError, meta, paging, reference, skipTake, text } from "../../lib/http.js";
-import { has, namesOf, opsActor } from "./common.js";
+import { apiGroup, day, filled, kobo, HttpError, meta, paging, reference, skipTake, text } from "../../lib/http.js";
+import { asDate, has, namesOf, opsActor } from "./common.js";
 import { leadsOf, notify, peopleWith } from "./notify.js";
 import { canMove, laneOf, mayDecide, mayMove, nextSteps, REQUEST_TYPES, type Actor } from "./rules.js";
 
@@ -30,7 +30,7 @@ const shape = async (rows: Prisma.OpsRequestGetPayload<{ include: { department: 
   const name = await namesOf(rows.flatMap((r) => [r.requesterId, r.assigneeId]));
   return rows.map((r) => ({
     id: r.id, reference: r.reference, department: r.department.name, departmentId: r.departmentId, type: r.type, title: r.title, description: r.description,
-    priority: r.priority, status: r.status, requester: name(r.requesterId), assignee: name(r.assigneeId), createdAt: r.createdAt, decidedAt: r.decidedAt,
+    priority: r.priority, status: r.status, neededBy: r.neededBy, quantity: r.quantity, specification: r.specification, estimatedCostKobo: r.estimatedCostKobo, sharedService: r.sharedService, requester: name(r.requesterId), assignee: name(r.assigneeId), createdAt: r.createdAt, decidedAt: r.decidedAt,
   }));
 };
 
@@ -38,7 +38,10 @@ api.post(
   "/requests",
   {
     summary: "Raise a request: a service ticket, purchase, facilities or HR request", status: 201,
-    body: z.object({ departmentId: filled(40), type: z.enum(REQUEST_TYPES), title: filled(140), description: text(3000).optional(), priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL") }),
+    body: z.object({ departmentId: filled(40), type: z.enum(REQUEST_TYPES), title: filled(140), description: text(3000).optional(), priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
+      neededBy: day.optional(), quantity: z.number().int().min(1).max(1_000_000).optional(), specification: text(3000).optional(), estimatedCostKobo: kobo.optional(),
+      sharedService: z.enum(["PROCUREMENT", "FACILITIES", "FINANCE", "ADMIN_HR"]).optional(),
+    }),
   },
   async ({ user, body }) => {
     await opsActor(user, ["requests.create"]);
@@ -46,7 +49,7 @@ api.post(
     if (!dept?.active) throw new HttpError(400, "Choose an active department.");
     return prisma.$transaction(async (tx) => {
       const row = await tx.opsRequest.create({
-        data: { ...body, reference: reference("REQ", 8), requesterId: user.id, events: { create: { toStatus: "SUBMITTED", actorId: user.id, actorName: user.name } } },
+        data: { ...body, neededBy: body.neededBy ? asDate(body.neededBy) : null, reference: reference("REQ", 8), requesterId: user.id, events: { create: { toStatus: "SUBMITTED", actorId: user.id, actorName: user.name } } },
         include: { department: true },
       });
       await audit(tx, user, { action: "REQUEST_SUBMITTED", entityType: "ops_request", entityId: row.id, detail: { type: row.type, department: dept.code } });
@@ -131,5 +134,14 @@ api.post(
     });
   },
 );
+
+api.post("/requests/:id/comments", { summary: "Add a note to a request's history", body: z.object({ note: filled(1000) }), status: 201 }, async ({ user, params, body }) => {
+  const { actor } = await opsActor(user, ["requests.create", "requests.approve", "departments.manage"]);
+  const r = await prisma.opsRequest.findUnique({ where: { id: params.id } });
+  if (!r || (r.requesterId !== user.id && r.assigneeId !== user.id && !mayDecide(actor, { ...r, requesterId: "" }))) throw new HttpError(404, "Request not found.");
+  await prisma.requestEvent.create({ data: { requestId: r.id, fromStatus: r.status, toStatus: r.status, actorId: user.id, actorName: user.name, note: body.note } });
+  await notify(prisma, [r.requesterId, ...(r.assigneeId ? [r.assigneeId] : [])], { type: "REQUEST_COMMENT", title: `New note on: ${r.title}`, link: "/admin/operations?tab=requests" }, user.id);
+  return { success: true };
+});
 
 export default api.router;

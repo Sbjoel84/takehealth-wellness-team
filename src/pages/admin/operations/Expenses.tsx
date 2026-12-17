@@ -12,7 +12,7 @@ const MAX = 5 * 1024 * 1024;
 function NewClaim({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const { toast } = useToast();
   const depts = useLoad<Dept[]>("/api/fitdesk/departments");
-  const [f, setF] = useState({ departmentId: "", title: "", category: "SUPPLIES", amount: "", incurredOn: dayKey(), description: "" });
+  const [f, setF] = useState({ departmentId: "", title: "", category: "SUPPLIES", amount: "", incurredOn: dayKey(), description: "", supplier: "" });
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -23,7 +23,7 @@ function NewClaim({ open, onClose, onDone }: { open: boolean; onClose: () => voi
     setBusy(true); setError(null);
     try {
       await post("/api/fitdesk/expenses", {
-        departmentId: f.departmentId, title: f.title.trim(), category: f.category, amountKobo, incurredOn: f.incurredOn, description: f.description.trim() || undefined,
+        departmentId: f.departmentId, title: f.title.trim(), category: f.category, amountKobo, incurredOn: f.incurredOn, description: f.description.trim() || undefined, supplier: f.supplier.trim() || undefined,
         ...(file && { receipt: { fileName: file.name, mimeType: file.type, data: await fileToBase64(file) } }),
       });
       toast({ title: "Claim sent" }); setF({ ...f, title: "", amount: "", description: "" }); setFile(null); onDone(); onClose();
@@ -41,6 +41,7 @@ function NewClaim({ open, onClose, onDone }: { open: boolean; onClose: () => voi
             <Text label="Amount (₦)" inputMode="decimal" value={f.amount} onChange={(amount) => setF({ ...f, amount })} />
             <Text label="Date" type="date" max={dayKey()} value={f.incurredOn} onChange={(incurredOn) => setF({ ...f, incurredOn })} />
           </div>
+          <Text label="Supplier or vendor" value={f.supplier} onChange={(supplier) => setF({ ...f, supplier })} />
           <Text label="Notes" long value={f.description} onChange={(description) => setF({ ...f, description })} />
           <div className="space-y-2"><label htmlFor="receipt" className="text-sm font-medium">Receipt</label><input id="receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-sm" /></div>
           {error && <ErrorNote>{error}</ErrorNote>}
@@ -51,10 +52,10 @@ function NewClaim({ open, onClose, onDone }: { open: boolean; onClose: () => voi
   );
 }
 
-export default function Expenses({ pages }: { pages: string[] }) {
+export default function Expenses({ pages, initialScope = "mine" }: { pages: string[]; initialScope?: string }) {
   const { toast } = useToast();
   const reviewer = pages.includes("expenses.review") || pages.includes("departments.manage");
-  const [scope, setScope] = useState("mine");
+  const [scope, setScope] = useState(initialScope);
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [asking, setAsking] = useState<{ id: string; decision: "REJECTED" } | null>(null);
@@ -75,7 +76,7 @@ export default function Expenses({ pages }: { pages: string[] }) {
             <Rows head={["Claim", "Amount", "Status", "Claimant", "Receipts", ""]}>
               {data.map((e) => (
                 <tr key={e.id}>
-                  <td><div className="font-medium">{e.title}</div><div className="text-xs text-muted-foreground">{e.reference} · {e.department} · {dateText(e.incurredOn)}</div>{e.reviewNote && <div className="text-xs text-muted-foreground">Note: {e.reviewNote}</div>}</td>
+                  <td><div className="font-medium">{e.title}</div><div className="text-xs text-muted-foreground">{e.reference} · {e.department} · {dateText(e.incurredOn)}{e.supplier ? ` · ${e.supplier}` : ""}</div>{e.reviewNote && <div className="text-xs text-muted-foreground">Note: {e.reviewNote}</div>}</td>
                   <td>{naira(e.amountKobo)}</td><td><Status value={e.status} /></td><td>{e.claimant}</td>
                   <td>{e.receipts.length ? e.receipts.map((r, i) => <button key={r.id} className="mr-2 text-primary underline" onClick={() => openReceipt(e.id, r.id).catch((err) => toast({ title: err.message, variant: "destructive" }))}>#{i + 1}</button>) : <span className="text-amber-700">None</span>}</td>
                   <td className="space-x-2 whitespace-nowrap text-right">

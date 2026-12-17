@@ -34,6 +34,7 @@ const LOCKABLE = {
   deliverable: `SELECT id FROM "deliverable" WHERE id = $1 FOR UPDATE`,
   program: `SELECT id FROM "workout_program" WHERE id = $1 FOR UPDATE`,
   assessment: `SELECT id FROM "fitness_assessment" WHERE id = $1 FOR UPDATE`,
+  department_report: `SELECT id FROM "department_report" WHERE id = $1 FOR UPDATE`,
   patient: `SELECT id FROM "patient" WHERE id = $1 FOR UPDATE`,
   user: `SELECT id FROM "user" WHERE id = $1 FOR UPDATE`,
 } as const;

@@ -5,7 +5,7 @@ import { prisma } from "../db.js";
 import { auth } from "../auth.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { logActivity } from "../lib/activity.js";
-import { publicFormLimit } from "../lib/rateLimit.js";
+import { registrationLimit } from "../lib/rateLimit.js";
 import { serviceTitle } from "../lib/catalog.js";
 import {
   clientRecord,
@@ -30,7 +30,7 @@ const registerBody = z.object({
 });
 
 // Public — create a login straight away, and a registration for an admin to approve.
-router.post("/register", publicFormLimit(), async (req: Request, res: Response): Promise<void> => {
+router.post("/register", registrationLimit(), async (req: Request, res: Response): Promise<void> => {
   try {
     const parsed = registerBody.safeParse(req.body);
     if (!parsed.success) {

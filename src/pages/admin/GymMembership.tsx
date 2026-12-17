@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { RegisterMember } from "@/components/fitdesk/RegisterMember";
 import { Dumbbell } from "lucide-react";
 import { ClientPicker, type PickedClient } from "@/components/admin/ClientPicker";
 import { Empty, ErrorNote, Loaded, Pages, Rows, Choice, Text, Title } from "@/components/ecosystem/common";
@@ -131,15 +133,15 @@ function PayDialog({ row, onClose, onDone }: { row: MembershipRow | null; onClos
 
 function Plans({ plans }: { plans: ReturnType<typeof useLoad<GymPlan[]>> }) {
   const { toast } = useToast();
-  const [form, setForm] = useState({ name: "", price: "", days: "30" });
+  const [form, setForm] = useState({ name: "", price: "", days: "30", features: "" });
   const [error, setError] = useState<string | null>(null);
   const create = async () => {
     const priceKobo = toKobo(form.price);
     const durationDays = Number(form.days);
     if (!form.name.trim() || priceKobo === null || !Number.isInteger(durationDays) || durationDays < 1) return setError("Give a name, a price and a number of days.");
     try {
-      await post("/api/fitdesk/plans", { name: form.name.trim(), priceKobo, durationDays });
-      setForm({ name: "", price: "", days: "30" }); setError(null); plans.reload();
+      await post("/api/fitdesk/plans", { name: form.name.trim(), priceKobo, durationDays, features: form.features.split(",").map((x) => x.trim()).filter(Boolean) });
+      setForm({ name: "", price: "", days: "30", features: "" }); setError(null); plans.reload();
       toast({ title: "Plan added" });
     } catch (err) { setError(errorText(err)); }
   };
@@ -154,6 +156,7 @@ function Plans({ plans }: { plans: ReturnType<typeof useLoad<GymPlan[]>> }) {
         <Text label="Price (₦)" value={form.price} onChange={(price) => setForm({ ...form, price })} inputMode="decimal" />
         <Text label="Days" value={form.days} onChange={(days) => setForm({ ...form, days })} inputMode="numeric" />
         <Button onClick={create}>Add plan</Button>
+        <div className="sm:col-span-4"><Text label="Features (separate with commas)" value={form.features} onChange={(features) => setForm({ ...form, features })} /></div>
         {error && <div className="sm:col-span-4"><ErrorNote>{error}</ErrorNote></div>}
       </div>
       <Loaded state={plans}>
@@ -161,7 +164,7 @@ function Plans({ plans }: { plans: ReturnType<typeof useLoad<GymPlan[]>> }) {
           <Rows head={["Plan", "Price", "Length", "Status", ""]}>
             {list.map((p) => (
               <tr key={p.id}>
-                <td className="font-medium">{p.name}</td><td>{naira(p.priceKobo)}</td><td>{p.durationDays} days</td>
+                <td><div className="font-medium">{p.name}</div>{!!p.features?.length && <div className="text-xs text-muted-foreground">{p.features.join(" · ")}</div>}</td><td>{naira(p.priceKobo)}</td><td>{p.durationDays} days</td>
                 <td>{p.active ? "On sale" : "Retired"}</td>
                 <td className="text-right"><Button size="sm" variant="outline" onClick={() => toggle(p)}>{p.active ? "Retire" : "Put on sale"}</Button></td>
               </tr>
@@ -175,7 +178,10 @@ function Plans({ plans }: { plans: ReturnType<typeof useLoad<GymPlan[]>> }) {
 
 const GymMembership = () => {
   const { toast } = useToast();
-  const [filter, setFilter] = useState({ status: "", search: "", page: 1 });
+  const [params] = useSearchParams();
+  const [filter, setFilter] = useState({ status: "", search: params.get("search") ?? "", page: 1 });
+  const [registering, setRegistering] = useState(false);
+  useEffect(() => { const s = params.get("search"); if (s !== null) setFilter((x) => ({ ...x, search: s, page: 1 })); }, [params]);
   const list = useLoad<{ data: MembershipRow[]; meta: Meta }>(`/api/fitdesk/memberships${query({ ...filter, limit: 20 })}`);
   const plans = useLoad<GymPlan[]>("/api/fitdesk/plans?all=true");
   const expiring = useLoad<{ patientId: string }[]>("/api/fitdesk/memberships/expiring?days=7");
@@ -199,7 +205,8 @@ const GymMembership = () => {
   return (
     <div className="space-y-6 p-6 lg:p-8">
       <Title title="Gym memberships" subtitle={`${expiring.data?.length ?? 0} ending in the next 7 days`}
-        action={<Button onClick={() => setSelling(null)}><Dumbbell className="mr-2 h-4 w-4" />Sell or renew</Button>} />
+        action={<div className="flex gap-2"><Button variant="outline" onClick={() => setRegistering(true)}>Register member</Button><Button onClick={() => setSelling(null)}><Dumbbell className="mr-2 h-4 w-4" />Sell or renew</Button></div>} />
+      <RegisterMember open={registering} onClose={() => setRegistering(false)} onRegistered={(m) => setSelling(m)} />
       <Tabs defaultValue="members">
         <TabsList><TabsTrigger value="members">Memberships</TabsTrigger><TabsTrigger value="plans">Plans</TabsTrigger></TabsList>
         <TabsContent value="members" className="space-y-4">
@@ -214,7 +221,7 @@ const GymMembership = () => {
                 <Rows head={["Member", "Plan", "Status", "Expires", "Days left", ""]}>
                   {data.map((m) => (
                     <tr key={m.id}>
-                      <td><div className="font-medium">{m.name}</div><div className="text-xs text-muted-foreground">{m.memberNumber ?? "No member number"}</div></td>
+                      <td><Link to={`/admin/gym/members/${m.patientId}`} className="font-medium underline-offset-2 hover:underline">{m.name}</Link><div className="text-xs text-muted-foreground">{m.memberNumber ?? "No member number"}</div></td>
                       <td>{m.plan ?? "–"}{m.unpaidKobo > 0 && <div className="text-xs text-amber-700">Owes {naira(m.unpaidKobo)}</div>}</td>
                       <td><StateBadge value={m.status} /></td>
                       <td>{m.expiresAt ? dateText(m.expiresAt) : "–"}</td>

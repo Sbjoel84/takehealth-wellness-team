@@ -26,7 +26,7 @@ function checkReceipt(input: z.infer<typeof receiptBody>) {
 const shape = async (rows: Prisma.ExpenseClaimGetPayload<{ include: { department: true; receipts: { select: { id: true; fileName: true; mimeType: true; size: true } } } }>[]) => {
   const name = await namesOf(rows.flatMap((r) => [r.claimantId, r.reviewedBy, r.paidBy]));
   return rows.map((r) => ({
-    id: r.id, reference: r.reference, title: r.title, category: r.category, amountKobo: r.amountKobo, incurredOn: asDay(r.incurredOn), description: r.description,
+    id: r.id, reference: r.reference, title: r.title, category: r.category, amountKobo: r.amountKobo, incurredOn: asDay(r.incurredOn), description: r.description, supplier: r.supplier,
     department: r.department.name, status: r.status, claimant: name(r.claimantId), claimantId: r.claimantId, reviewedBy: name(r.reviewedBy), reviewNote: r.reviewNote,
     paidBy: name(r.paidBy), paidAt: r.paidAt, paymentRef: r.paymentRef, createdAt: r.createdAt, receipts: r.receipts,
   }));
@@ -37,7 +37,7 @@ api.post(
   "/expenses",
   {
     summary: "Claim an expense, with one receipt (add more afterwards)", status: 201,
-    body: z.object({ departmentId: filled(40), title: filled(140), category: z.enum(EXPENSE_CATEGORIES), amountKobo: kobo.min(1, "Enter an amount"), incurredOn: day, description: text(2000).optional(), receipt: receiptBody.optional() }),
+    body: z.object({ departmentId: filled(40), title: filled(140), category: z.enum(EXPENSE_CATEGORIES), amountKobo: kobo.min(1, "Enter an amount"), incurredOn: day, description: text(2000).optional(), supplier: text(120).optional(), receipt: receiptBody.optional() }),
   },
   async ({ user, body }) => {
     await opsActor(user, ["expenses.create"]);

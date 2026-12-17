@@ -1,0 +1,19 @@
+# GitHub emails the person who last changed this file when a run fails.
+# Set the repository variable UPTIME_URL to check somewhere else. Schedules run from the default
+# branch only, can be late by several minutes, and stop after 60 days without commits, so add an
+# outside monitor too (see docs/RELIABILITY.md).
+name: Uptime
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/smoke.mjs "${{ vars.UPTIME_URL || 'https://takehealth-wellness-team-backend.onrender.com' }}"
+      - run: curl --fail --silent --show-error --max-time 30 https://www.takehealthglobal.com > /dev/null

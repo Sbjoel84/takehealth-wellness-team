@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prisma } from "../../db.js";
 import { audit, lock } from "../../lib/audit.js";
-import { apiGroup, day, filled, HttpError, text } from "../../lib/http.js";
+import { apiGroup, day, filled, HttpError, kobo, text } from "../../lib/http.js";
 import { lagosParts } from "../lateness.js";
 import { asDate, asDay, namesOf, opsActor } from "./common.js";
 import { notify } from "./notify.js";
@@ -21,10 +21,20 @@ api.get("/departments", { summary: "Departments with their leads and headcount" 
   await opsActor(user, ["requests.create", "departments.manage"]);
   const rows = await prisma.department.findMany({ orderBy: { name: "asc" }, include: { members: true } });
   const name = await namesOf(rows.flatMap((d) => d.members.filter((m) => m.isLead).map((m) => m.userId)));
+  // Spent means claims approved or paid for expenses dated this month.
+  const sums = await prisma.expenseClaim.groupBy({ by: ["departmentId"], where: { status: { in: ["APPROVED", "PAID"] }, incurredOn: { gte: asDate(`${lagosParts(new Date()).day.slice(0, 7)}-01`) } }, _sum: { amountKobo: true } });
+  const spent = new Map(sums.map((x) => [x.departmentId, x._sum.amountKobo ?? 0]));
   return rows.map((d) => ({
-    id: d.id, code: d.code, name: d.name, active: d.active, headcount: d.members.length,
+    id: d.id, code: d.code, name: d.name, active: d.active, headcount: d.members.length, description: d.description, monthlyBudgetKobo: d.monthlyBudgetKobo, spentThisMonthKobo: spent.get(d.id) ?? 0,
     leads: d.members.filter((m) => m.isLead).map((m) => ({ userId: m.userId, name: name(m.userId) })),
   }));
+});
+
+api.patch("/departments/:id", { summary: "Set a department's description and monthly budget", body: z.object({ description: text(500).optional(), monthlyBudgetKobo: kobo.nullable().optional() }) }, async ({ user, params, body }) => {
+  await opsActor(user, ["departments.manage"]);
+  await prisma.department.update({ where: { id: params.id }, data: body });
+  await audit(prisma, user, { action: "DEPARTMENT_UPDATED", entityType: "department", entityId: params.id, detail: body });
+  return { success: true };
 });
 
 api.get("/departments/:id/members", { summary: "People in a department" }, async ({ user, params }) => {
@@ -67,7 +77,7 @@ api.delete("/departments/:id/members/:userId", { summary: "Take someone out of a
 
 api.post(
   "/deliverables",
-  { summary: "Give someone a deliverable to track", status: 201, body: z.object({ departmentId: filled(40), title: filled(140), description: text(2000).optional(), assigneeId: filled(60), dueOn: day.optional() }) },
+  { summary: "Give someone a deliverable to track", status: 201, body: z.object({ departmentId: filled(40), title: filled(140), description: text(2000).optional(), assigneeId: filled(60), dueOn: day.optional(), priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).default("MEDIUM"), definitionOfDone: text(1000).optional() }) },
   async ({ user, body }) => {
     const { actor } = await opsActor(user, ["departments.manage", "requests.approve"]);
     if (!actor.isManager && !actor.leadOf.includes(body.departmentId)) throw new HttpError(403, "Only the department's lead can set deliverables.", "FORBIDDEN");
@@ -99,7 +109,7 @@ api.get("/deliverables", { summary: "Deliverables: mine, or a department's if yo
   const today = lagosParts(new Date()).day;
   return rows.map((d) => ({
     id: d.id, title: d.title, description: d.description, department: d.department.name, assignee: name(d.assigneeId), assigneeId: d.assigneeId,
-    dueOn: d.dueOn ? asDay(d.dueOn) : null, status: d.status, overdue: isOverdue({ status: d.status, dueOn: d.dueOn ? asDay(d.dueOn) : null }, today),
+    dueOn: d.dueOn ? asDay(d.dueOn) : null, status: d.status, progress: d.progress, priority: d.priority, definitionOfDone: d.definitionOfDone, overdue: isOverdue({ status: d.status, dueOn: d.dueOn ? asDay(d.dueOn) : null }, today),
   }));
 });
 
@@ -115,7 +125,7 @@ api.post(
       const mine = d.assigneeId === user.id;
       if (!mine && !actor.isManager && !actor.leadOf.includes(d.departmentId)) throw new HttpError(404, "Deliverable not found.");
       if (!canMoveDeliverable(d.status, body.status)) throw new HttpError(409, "That change is not allowed from the current status.", "BAD_TRANSITION");
-      await tx.deliverable.update({ where: { id: d.id }, data: { status: body.status, completedAt: body.status === "DONE" ? new Date() : null } });
+      await tx.deliverable.update({ where: { id: d.id }, data: { status: body.status, completedAt: body.status === "DONE" ? new Date() : null, ...(body.status === "DONE" && { progress: 100 }) } });
       await audit(tx, user, { action: `DELIVERABLE_${body.status}`, entityType: "deliverable", entityId: d.id });
       if (["DONE", "BLOCKED"].includes(body.status) && d.createdBy !== user.id) {
         await notify(tx, [d.createdBy], { type: "DELIVERABLE_UPDATED", title: `${body.status === "DONE" ? "Done" : "Blocked"}: ${d.title}`, body: body.note }, user.id);
@@ -124,5 +134,14 @@ api.post(
     });
   },
 );
+
+api.post("/deliverables/:id/progress", { summary: "Record how far along a deliverable is", body: z.object({ progress: z.number().int().min(0).max(99) }) }, async ({ user, params, body }) => {
+  const { actor } = await opsActor(user, ["requests.create", "departments.manage"]);
+  const d = await prisma.deliverable.findUnique({ where: { id: params.id } });
+  if (!d || (d.assigneeId !== user.id && !actor.isManager && !actor.leadOf.includes(d.departmentId))) throw new HttpError(404, "Deliverable not found.");
+  if (d.status === "DONE") throw new HttpError(409, "This deliverable is finished.", "BAD_TRANSITION");
+  await prisma.deliverable.update({ where: { id: d.id }, data: { progress: body.progress } });
+  return { success: true };
+});
 
 export default api.router;

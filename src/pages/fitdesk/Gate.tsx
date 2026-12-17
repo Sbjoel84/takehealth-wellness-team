@@ -4,7 +4,20 @@ import QRCode from "qrcode";
 import { Clock, Fingerprint, KeyRound, Loader2, LogIn, Maximize2, Moon, ScanLine, ShieldCheck, Sun, QrCode, CheckCircle2, AlertCircle } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { errorText } from "@/services/ecosystem";
-import { describePunch, fitdeskApi, type GateCode } from "@/services/fitdesk";
+import { describePunch, LOW_DAYS, fitdeskApi, type GateCode } from "@/services/fitdesk";
+
+/** A short alert tone. Silent where the browser will not allow sound. */
+function beep() {
+  try {
+    const audio = new AudioContext();
+    const tone = audio.createOscillator();
+    tone.frequency.value = 880;
+    tone.connect(audio.destination);
+    tone.start();
+    tone.stop(audio.currentTime + 0.25);
+    tone.onended = () => void audio.close();
+  } catch { /* the written warning is still shown */ }
+}
 
 type Notice = { ok: boolean; text: string } | null;
 const IDLE_MS = 4000;
@@ -67,6 +80,7 @@ export default function Gate() {
       .then(setQr).catch(() => setQr(""));
   }, [gate]);
 
+  const facing = useRef<"environment" | "user">("environment");
   const stopCamera = useCallback(() => {
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
@@ -83,10 +97,26 @@ export default function Gate() {
     idle.current = window.setTimeout(() => setNotice(null), IDLE_MS);
   }, [stopCamera]);
 
+  const flipCamera = async () => {
+    facing.current = facing.current === "environment" ? "user" : "environment";
+    const previous = stream.current;
+    if (!previous || !video.current) return;
+    try {
+      const next = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing.current } });
+      previous.getTracks().forEach((t) => t.stop());
+      stream.current = next;
+      video.current.srcObject = next;
+    } catch {
+      setNotice({ ok: false, text: "This device has no other camera." });
+    }
+  };
+
   const send = useCallback(async (raw: string) => {
     setBusy(true);
     try {
-      finish({ ok: true, text: describePunch(await fitdeskApi.punch(raw)) });
+      const result = await fitdeskApi.punch(raw);
+      if (result.daysRemaining != null && result.daysRemaining <= LOW_DAYS) beep();
+      finish({ ok: true, text: describePunch(result) });
     } catch (err) {
       finish({ ok: false, text: errorText(err) });
     } finally {
@@ -101,7 +131,7 @@ export default function Gate() {
       return setNotice({ ok: false, text: "This browser cannot scan QR codes. Enter the PIN or ID instead." });
     }
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      stream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing.current } });
     } catch {
       return setNotice({ ok: false, text: "The camera is not available. Allow camera access, or enter the PIN or ID." });
     }
@@ -173,6 +203,7 @@ export default function Gate() {
               )}
             </div>
             <h2 className="mt-6 text-lg font-bold">{scanning ? "Hold a pass QR to the camera" : "Scan QR Code to Clock In / Out"}</h2>
+            {scanning && <button type="button" onClick={flipCamera} className="mt-2 text-sm font-semibold underline">Flip camera</button>}
             <p className="mt-2 max-w-sm text-center text-sm text-emerald-100/80">
               Works for both Client Membership QR Passes and Staff Attendance QR Badges. Automatically resets for the next person.
             </p>

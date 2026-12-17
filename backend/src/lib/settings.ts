@@ -28,7 +28,9 @@ const defaults: { [K in SettingKey]: Settings[K] | null } = {
 
 export async function getSetting<K extends SettingKey>(
   key: K,
+  // Inside a transaction pass it, or this waits for a second connection that may never come free.
+  db: Pick<typeof prisma, "platformSetting"> = prisma,
 ): Promise<K extends "agreement" ? Settings[K] | null : Settings[K]> {
-  const row = await prisma.platformSetting.findUnique({ where: { key } });
+  const row = await db.platformSetting.findUnique({ where: { key } });
   return (row?.value ?? defaults[key]) as never;
 }

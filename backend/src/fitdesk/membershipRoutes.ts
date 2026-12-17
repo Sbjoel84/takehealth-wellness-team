@@ -23,6 +23,7 @@ const standing = (m: { status: string; startsAt: Date | null; expiresAt: Date | 
 /* ---------------- plans ---------------- */
 
 const planBody = z.object({
+  features: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
   name: filled(80),
   description: text(500).optional(),
   priceKobo: kobo,

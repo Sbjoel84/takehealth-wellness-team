@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { UserPlus } from "lucide-react";
+import { Organisation } from "@/components/fitdesk/Organisation";
 import { Choice, Empty, ErrorNote, Loaded, Text, Title } from "@/components/ecosystem/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -198,6 +199,7 @@ const StaffAccess = () => {
           </div>
         )}
       </Loaded>
+      <Organisation />
       {editing && opts.data && <EditDialog row={editing} options={opts.data} onClose={() => setEditing(null)} onDone={list.reload} />}
       {adding && opts.data && <AddDialog options={opts.data} onClose={() => setAdding(false)} onDone={list.reload} />}
     </div>

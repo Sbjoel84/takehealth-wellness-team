@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Sessions } from "@/components/fitdesk/Sessions";
 import { useLoad } from "@/hooks/useLoad";
 import { useToast } from "@/hooks/use-toast";
 import { dateText, dayKey, errorText, patch, post, put, remove } from "@/services/ecosystem";
@@ -22,18 +23,32 @@ function ProfileDialog({ trainer, onClose, onSaved }: { trainer: Trainer | null;
   const [bio, setBio] = useState(trainer?.bio ?? "");
   const [spec, setSpec] = useState(trainer?.specializations.join(", ") ?? "");
   const [certs, setCerts] = useState(trainer ? certText(trainer.certifications) : "");
+  const [coach, setCoach] = useState(() => ({
+    title: trainer?.title ?? "", experienceYears: String(trainer?.experienceYears ?? ""), philosophy: trainer?.philosophy ?? "",
+    studioLocation: trainer?.studioLocation ?? "", availableHours: trainer?.availableHours ?? "", languages: trainer?.languages.join(", ") ?? "",
+  }));
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     try {
-      await put(`/api/fitdesk/trainers/${trainer!.userId}/profile`, { bio: bio.trim(), specializations: spec.split(",").map((s) => s.trim()).filter(Boolean), certifications: parseCerts(certs) });
+      await put(`/api/fitdesk/trainers/${trainer!.userId}/profile`, { bio: bio.trim(), specializations: spec.split(",").map((s) => s.trim()).filter(Boolean), certifications: parseCerts(certs), title: coach.title.trim(), philosophy: coach.philosophy.trim(), studioLocation: coach.studioLocation.trim(),
+        availableHours: coach.availableHours.trim(), languages: coach.languages.split(",").map((s) => s.trim()).filter(Boolean),
+        ...(coach.experienceYears.trim() && { experienceYears: Number(coach.experienceYears) }) });
       toast({ title: "Profile saved" }); onSaved(); onClose();
     } catch (err) { setError(errorText(err)); }
   };
   return (
     <Dialog open={!!trainer} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle>{trainer?.name}</DialogTitle><DialogDescription>Shown to the trainer's clients in their portal.</DialogDescription></DialogHeader>
         <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Text label="Professional title" value={coach.title} onChange={(title) => setCoach({ ...coach, title })} />
+            <Text label="Years of experience" inputMode="numeric" value={coach.experienceYears} onChange={(experienceYears) => setCoach({ ...coach, experienceYears })} />
+            <Text label="Studio location" value={coach.studioLocation} onChange={(studioLocation) => setCoach({ ...coach, studioLocation })} />
+            <Text label="Available hours" value={coach.availableHours} onChange={(availableHours) => setCoach({ ...coach, availableHours })} />
+          </div>
+          <Text label="Languages (separate with commas)" value={coach.languages} onChange={(languages) => setCoach({ ...coach, languages })} />
+          <Text label="Coaching philosophy" long value={coach.philosophy} onChange={(philosophy) => setCoach({ ...coach, philosophy })} />
           <Text label="Biography" long value={bio} onChange={setBio} />
           <Text label="Specializations" value={spec} onChange={setSpec} hint="Separate with commas, e.g. Strength, Weight loss" />
           <Text label="Certifications" long value={certs} onChange={setCerts} hint="One per line: name, issuer, year" />
@@ -147,7 +162,7 @@ function ProgramsTab() {
   const [member, setMember] = useState<PickedClient | null>(null);
   const programs = useLoad<Program[]>(member ? `/api/fitdesk/members/${member.id}/programs` : null);
   const checkins = useLoad<Checkin[]>(member ? `/api/fitdesk/members/${member.id}/checkins` : null);
-  const [ci, setCi] = useState({ weightKg: "", bodyFatPercent: "", notes: "" });
+  const [ci, setCi] = useState({ weightKg: "", bodyFatPercent: "", muscleMassKg: "", restingHr: "", steps: "", notes: "" });
   const [ciError, setCiError] = useState<string | null>(null);
 
   const setStatus = async (p: Program, status: string) => {
@@ -162,9 +177,10 @@ function ProgramsTab() {
     if (!member) return;
     try {
       await post(`/api/fitdesk/members/${member.id}/checkins`, {
-        ...(ci.weightKg && { weightKg: Number(ci.weightKg) }), ...(ci.bodyFatPercent && { bodyFatPercent: Number(ci.bodyFatPercent) }), ...(ci.notes.trim() && { notes: ci.notes.trim() }),
+        ...(ci.weightKg && { weightKg: Number(ci.weightKg) }), ...(ci.bodyFatPercent && { bodyFatPercent: Number(ci.bodyFatPercent) }), ...(ci.muscleMassKg && { muscleMassKg: Number(ci.muscleMassKg) }),
+        ...(ci.restingHr && { restingHr: Number(ci.restingHr) }), ...(ci.steps && { steps: Number(ci.steps) }), ...(ci.notes.trim() && { notes: ci.notes.trim() }),
       });
-      setCi({ weightKg: "", bodyFatPercent: "", notes: "" }); setCiError(null); checkins.reload(); toast({ title: "Check-in saved" });
+      setCi({ weightKg: "", bodyFatPercent: "", muscleMassKg: "", restingHr: "", steps: "", notes: "" }); setCiError(null); checkins.reload(); toast({ title: "Check-in saved" });
     } catch (err) { setCiError(errorText(err)); }
   };
 
@@ -208,14 +224,17 @@ function ProgramsTab() {
             <div className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_2fr_auto]">
               <Text label="Weight (kg)" inputMode="decimal" value={ci.weightKg} onChange={(weightKg) => setCi({ ...ci, weightKg })} />
               <Text label="Body fat (%)" inputMode="decimal" value={ci.bodyFatPercent} onChange={(bodyFatPercent) => setCi({ ...ci, bodyFatPercent })} />
+              <Text label="Muscle mass (kg)" inputMode="decimal" value={ci.muscleMassKg} onChange={(muscleMassKg) => setCi({ ...ci, muscleMassKg })} />
+              <Text label="Resting HR (bpm)" inputMode="numeric" value={ci.restingHr} onChange={(restingHr) => setCi({ ...ci, restingHr })} />
+              <Text label="Average steps" inputMode="numeric" value={ci.steps} onChange={(steps) => setCi({ ...ci, steps })} />
               <Text label="Notes" value={ci.notes} onChange={(notes) => setCi({ ...ci, notes })} />
               <Button onClick={addCheckin}>Add</Button>
             </div>
             {ciError && <ErrorNote>{ciError}</ErrorNote>}
             <Loaded state={checkins}>
               {(list) => list.length ? (
-                <Rows head={["Date", "Weight", "Body fat", "Notes"]}>
-                  {list.map((c) => <tr key={c.id}><td>{dateText(c.checkedOn)}</td><td>{c.weightKg != null ? `${c.weightKg} kg` : "–"}</td><td>{c.bodyFatPercent != null ? `${c.bodyFatPercent}%` : "–"}</td><td>{c.notes ?? ""}</td></tr>)}
+                <Rows head={["Date", "Weight", "Body fat", "Muscle", "Resting HR", "Steps", "Notes"]}>
+                  {list.map((c) => <tr key={c.id}><td>{dateText(c.checkedOn)}</td><td>{c.weightKg != null ? `${c.weightKg} kg` : "–"}</td><td>{c.bodyFatPercent != null ? `${c.bodyFatPercent}%` : "–"}</td><td>{c.muscleMassKg ?? "–"}</td><td>{c.restingHr ?? "–"}</td><td>{c.steps ?? "–"}</td><td>{c.notes ?? ""}</td></tr>)}
                 </Rows>
               ) : <Empty title="No check-ins yet" />}
             </Loaded>
@@ -268,10 +287,11 @@ const TrainersWorkouts = () => (
   <div className="space-y-6 p-6 lg:p-8">
     <Title title="Trainers & workouts" subtitle="Trainers see only the members assigned to them." />
     <Tabs defaultValue="programs">
-      <TabsList><TabsTrigger value="programs">Programs</TabsTrigger><TabsTrigger value="trainers">Trainers</TabsTrigger><TabsTrigger value="exercises">Exercises</TabsTrigger></TabsList>
+      <TabsList><TabsTrigger value="programs">Programs</TabsTrigger><TabsTrigger value="trainers">Trainers</TabsTrigger><TabsTrigger value="exercises">Exercises</TabsTrigger><TabsTrigger value="sessions">Sessions</TabsTrigger></TabsList>
       <TabsContent value="programs"><ProgramsTab /></TabsContent>
       <TabsContent value="trainers"><TrainersTab /></TabsContent>
       <TabsContent value="exercises"><ExercisesTab /></TabsContent>
+      <TabsContent value="sessions"><Sessions /></TabsContent>
     </Tabs>
   </div>
 );

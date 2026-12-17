@@ -139,7 +139,7 @@ async function mine(userId: string) {
   if (!patientId) throw new HttpError(404, "You do not have a gym membership.", "NOT_A_MEMBER");
   return patientId;
 }
-const ownView = (a: FitnessAssessment) => {
+export const ownView = (a: FitnessAssessment) => {
   const d = dataOf(a) as Data & { summary?: { summary?: string; recommendations?: string } };
   return {
     id: a.id, date: a.sessionDate, assessorName: a.assessorName, ...headline(d),

@@ -45,3 +45,12 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx prisma db push --skip-generate
       - run: npm test
+      # Proves a backup can be turned back into a working database.
+      - name: Backup and restore drill
+        run: |
+          PGPASSWORD=test createdb -h localhost -U postgres takehealth_restore
+          node ../scripts/backup.mjs "$RUNNER_TEMP/backups"
+          RESTORE_DATABASE_URL=postgresql://postgres:test@localhost:5432/takehealth_restore \
+            node ../scripts/restore-drill.mjs "$RUNNER_TEMP"/backups/*.enc
+        env:
+          BACKUP_PASSPHRASE: ci-only-passphrase-for-throwaway-data
