@@ -35,7 +35,7 @@ Existing members cannot clock in until they have a paid, running membership.
 
 ## 4. Website
 
-The website is static. `vercel.json` and `render.website.yaml` now send `Permissions-Policy: camera=(self)` so the kiosk can scan QR codes. Camera scanning uses the browser's `BarcodeDetector`; Safari on iPhone does not have it, so those devices use the PIN, member number or staff code fields instead.
+The website is static. `vercel.json` now sends `Permissions-Policy: camera=(self)` so the kiosk can scan QR codes. Camera scanning uses the browser's `BarcodeDetector`; Safari on iPhone does not have it, so those devices use the PIN, member number or staff code fields instead.
 
 ## 5. Check the deployment
 

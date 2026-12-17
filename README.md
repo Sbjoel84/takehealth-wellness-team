@@ -47,21 +47,9 @@ TEST_DATABASE_URL=postgresql://postgres@localhost:5432/takehealth_test npm test
 
 Commit `package-lock.json` whenever it changes. The hosts install from it.
 
-## Deploy the website (Render)
+## Deploy the website (Vercel)
 
-[render.website.yaml](render.website.yaml) holds the settings. To set it up the first time:
-
-1. In Render, choose **New + > Blueprint** and pick this repository.
-2. Set **Blueprint Path** to `render.website.yaml`, then apply.
-3. Where the domain's DNS is managed, point it at Render. Leave the MX and TXT records
-   alone, because email depends on them.
-
-| Type | Name | Value |
-|------|------|-------|
-| CNAME | `www` | the site's `.onrender.com` address, shown in Render |
-| A | `@` | `216.24.57.1` |
-
-After that, every push to `main` deploys the website.
+The website is hosted on Vercel, using [vercel.json](vercel.json). Every push to `main` deploys it.
 
 The API only accepts the addresses in `backend/src/lib/origins.ts` and `FRONTEND_URL`. On any
 other address, including the `.onrender.com` one, pages load but logging in and registering fail.
@@ -70,7 +58,7 @@ other address, including the `.onrender.com` one, pages load but logging in and 
 |----------|--------|---------|
 | `VITE_FORMSPREE_URL` | No | Also emails each registration, **including medical history**, through Formspree |
 
-The API address is set in [src/services/api.ts](src/services/api.ts), not in a variable.
+The API address is set in [src/services/server.ts](src/services/server.ts), not in a variable.
 
 ## Deploy the API (Render)
 
