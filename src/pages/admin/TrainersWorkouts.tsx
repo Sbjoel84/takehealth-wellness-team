@@ -1,16 +1,23 @@
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { FileUp, QrCode, Scale, UserPlus } from "lucide-react";
+import { SendReport } from "@/components/fitdesk/DeptReports";
+import { RegisterMember } from "@/components/fitdesk/RegisterMember";
+import { Kpi, PageHead, accent, panel, primary, secondary } from "@/components/fitdesk/ui";
+import { useAuth } from "@/hooks/useAuth";
+import { useStaffAccess } from "@/hooks/useStaffAccess";
+import { today, type Board, type DeptReport, type Session } from "@/services/gym";
 import { useState } from "react";
 import { ClientPicker, type PickedClient } from "@/components/admin/ClientPicker";
-import { Choice, Empty, ErrorNote, Loaded, Rows, Text, Title } from "@/components/ecosystem/common";
+import { Choice, Empty, ErrorNote, Loaded, Rows, Text } from "@/components/ecosystem/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Sessions } from "@/components/fitdesk/Sessions";
-import { useLoad } from "@/hooks/useLoad";
+import { useAction, useLoad } from "@/hooks/useLoad";
 import { useToast } from "@/hooks/use-toast";
 import { dateText, dayKey, errorText, patch, post, put, remove } from "@/services/ecosystem";
-import { WEEKDAYS, type Checkin, type Exercise, type MyClient, type Program, type Trainer, type TrainerReport } from "@/services/fitdesk";
+import { WEEKDAYS, staffApi, type Checkin, type Exercise, type MyClient, type Program, type Trainer, type TrainerReport } from "@/services/fitdesk";
 
 const certText = (c: Trainer["certifications"]) => c.map((x) => [x.name, x.issuer, x.year].filter(Boolean).join(", ")).join("\n");
 const parseCerts = (text: string) =>
@@ -284,20 +291,175 @@ function ExercisesTab() {
   );
 }
 
+/** The coach's day: their clients, today's sessions, a quick logger and reports. */
+function Hub() {
+  const { user, isAdmin } = useAuth();
+  const { pages, me } = useStaffAccess();
+  const has = (page: string) => isAdmin || pages.includes(page);
+  const { toast } = useToast();
+  const clients = useLoad<MyClient[]>("/api/fitdesk/trainers/me/clients");
+  const sessions = useLoad<Session[]>(`/api/fitdesk/sessions?day=${today()}`);
+  const reports = useLoad<DeptReport[]>(has("reports.submit") ? "/api/fitdesk/department-reports?scope=mine" : null);
+  const board = useLoad<Board>(has("attendance.view") ? `/api/fitdesk/attendance/board?day=${today()}` : null);
+  const shifts = useLoad<{ data: { checkOutAt: string | null; autoClosed: boolean }[] }>(me?.staffCode ? "/api/fitdesk/me/shifts" : null);
+  const onShift = !!shifts.data?.data[0] && !shifts.data.data[0].checkOutAt && !shifts.data.data[0].autoClosed;
+  const [log, setLog] = useState({ patientId: "", title: "", notes: "" });
+  const [sending, setSending] = useState(false);
+  const [registering, setRegistering] = useState(false);
+  const [issued, setIssued] = useState<{ name: string; memberNumber: string; pin?: string } | null>(null);
+  const action = useAction();
+
+  const mine = clients.data ?? [];
+  // A manager with no clients of their own can still log for any member with a running membership.
+  const choices = mine.length ? mine.map((c) => [c.patientId, c.name] as [string, string]) : (board.data?.members ?? []).map((m) => [m.patientId, m.name] as [string, string]);
+  const here = new Set((board.data?.members ?? []).filter((m) => m.status === "PRESENT").map((m) => m.patientId));
+  const attendance = mine.length ? Math.round((mine.filter((c) => here.has(c.patientId)).length / mine.length) * 100) : 0;
+  const today_ = sessions.data ?? [];
+  const done = today_.filter((s) => s.completed).length;
+  const now = new Date();
+  const hour = Number(now.toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Africa/Lagos" }));
+  const first = ((user as { name?: string } | null)?.name ?? "").split(" ")[0];
+
+  const save = () => action.run(async () => {
+    await post(`/api/fitdesk/members/${log.patientId}/sessions`, {
+      day: today(), startTime: now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Africa/Lagos" }),
+      durationMin: 60, title: log.title.trim(), notes: log.notes.trim() || undefined, completed: true,
+    });
+    setLog({ patientId: log.patientId, title: "", notes: "" });
+    await sessions.reload();
+  }, "Workout recorded");
+  const registered = async (m: { id: string; name: string }) => {
+    try { setIssued({ name: m.name, ...(await staffApi.memberCredentials(m.id, false)) }); }
+    catch (err) { toast({ title: errorText(err), variant: "destructive" }); }
+  };
+
+  const input = "w-full rounded-xl border border-border bg-muted p-2 text-xs font-semibold";
+  return (
+    <>
+      <PageHead title={`${hour < 12 ? "Good Morning" : hour < 17 ? "Good Afternoon" : "Good Evening"}, ${first} 👋`}
+        subtitle="Coach & Personal Trainer Hub • Add clients, log workouts, and send reports to the Super Admin">
+        <Link to="/admin/my-pass" className={secondary}><QrCode className={`h-4 w-4 ${accent}`} />My Staff QR &amp; Clock ({onShift ? "On Shift" : "Clock In"})</Link>
+        {has("reports.submit") && <button className={secondary} onClick={() => setSending(true)}><FileUp className={`h-4 w-4 ${accent}`} />Upload Report to Super Admin</button>}
+        {has("members.manage") && <button className={primary} onClick={() => setRegistering(true)}><UserPlus className="h-4 w-4" />Add Client &amp; Create Portal</button>}
+      </PageHead>
+
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Kpi label="Your Assigned Clients" value={mine.length} note="With your name as their coach" />
+        <Kpi label="Today's Sessions" value={today_.length} valueClass="text-indigo-500" note={`${done} completed, ${today_.length - done} upcoming`} />
+        <Kpi label="Reports Sent" value={reports.data?.length ?? 0} note="Seen by the Super Admin" />
+        <Kpi label="Average Attendance" value={`${attendance}%`} valueClass={accent} note="Your clients in today" />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className={`${panel} space-y-4 p-6 lg:col-span-2`}>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-extrabold">Today's Personal Training Schedule</h3>
+            <span className="text-xs font-semibold text-muted-foreground">{now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" })}</span>
+          </div>
+          {today_.length ? (
+            <ul className="divide-y divide-border">
+              {today_.map((s) => (
+                <li key={s.id} className="flex items-center justify-between gap-3 py-3 text-xs">
+                  <span className="w-12 font-mono font-bold text-muted-foreground">{s.startTime}</span>
+                  <span className="flex-1"><span className="block font-extrabold">{s.member}</span><span className="text-muted-foreground">{s.title} · {s.trainer}</span></span>
+                  {s.completed ? <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">Completed</span>
+                    : <button disabled={action.busy} className={secondary} onClick={() => action.run(async () => { await patch(`/api/fitdesk/sessions/${s.id}`, { completed: true }); await sessions.reload(); })}>Mark done</button>}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="rounded-2xl border border-dashed border-border p-8 text-center text-xs text-muted-foreground">No personal training sessions logged today yet. Use the Session Logger to start tracking sessions.</p>}
+        </div>
+
+        <div className={`${panel} flex flex-col justify-between gap-4 p-6`}>
+          <div className="space-y-3">
+            <div>
+              <h3 className="font-extrabold">Session Logger</h3>
+              <p className="mt-1 text-xs text-muted-foreground">Record sets, weights, and performance notes directly into the client profile</p>
+            </div>
+            <label className="block text-[11px] font-bold">Client
+              <select className={`${input} mt-1`} value={log.patientId} onChange={(e) => setLog({ ...log, patientId: e.target.value })}>
+                <option value="">Choose a client</option>
+                {choices.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            <label className="block text-[11px] font-bold">Focus Split
+              <input className={`${input} mt-1`} value={log.title} onChange={(e) => setLog({ ...log, title: e.target.value })} placeholder="Lower Body Power & Core" />
+            </label>
+            <label className="block text-[11px] font-bold">Notes / PR
+              <textarea rows={2} className={`${input} mt-1`} value={log.notes} onChange={(e) => setLog({ ...log, notes: e.target.value })} placeholder="e.g. Squat +5kg personal best. Form was crisp." />
+            </label>
+          </div>
+          <button className={`${primary} justify-center py-2.5`} disabled={action.busy || !log.patientId || !log.title.trim() || !has("workouts.write")} onClick={save}>Save Workout Record</button>
+        </div>
+      </div>
+
+      <div className={`${panel} space-y-4 p-6`}>
+        <div className="flex items-center justify-between">
+          <h3 className="font-extrabold">My Assigned Clients ({mine.length})</h3>
+          {has("members.manage") && <button className={`text-xs font-bold ${accent}`} onClick={() => setRegistering(true)}>+ Enroll New Client</button>}
+        </div>
+        {mine.length > 0 && (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {mine.map((c) => (
+              <Link key={c.patientId} to={`/admin/gym/members/${c.patientId}`} className="rounded-2xl border border-border p-4 hover:border-[#82C326]">
+                <p className="text-xs font-extrabold">{c.name}</p>
+                <p className="text-[11px] text-muted-foreground">{c.memberNumber ?? "No member number"}{c.phone ? ` · ${c.phone}` : ""}</p>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className={`${panel} flex flex-wrap items-center justify-between gap-3 p-6`}>
+        <div className="flex items-center gap-3">
+          <Scale className={`h-6 w-6 ${accent}`} />
+          <div>
+            <h3 className="font-extrabold">AFit Health Body Composition &amp; Wellness Metrics Sync</h3>
+            <p className="text-xs text-muted-foreground">Import AFit exports, review smart-scale readings, and record body-composition and wellness assessments.</p>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          {has("afit.manage") && <Link to="/admin/afit" className={secondary}>AFit imports</Link>}
+          {has("assessments.view") && <Link to="/admin/assessments" className={secondary}>Assessments</Link>}
+        </div>
+      </div>
+
+      <Dialog open={sending} onOpenChange={setSending}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+          <DialogHeader><DialogTitle>Upload a report</DialogTitle><DialogDescription>It goes to the Super Admin for review.</DialogDescription></DialogHeader>
+          <SendReport onSent={() => { setSending(false); void reports.reload(); }} />
+        </DialogContent>
+      </Dialog>
+      <RegisterMember open={registering} onClose={() => setRegistering(false)} onRegistered={registered} />
+      <Dialog open={!!issued} onOpenChange={(open) => !open && setIssued(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{issued?.name}</DialogTitle><DialogDescription>Give the member this number and PIN now. The PIN is shown once and cannot be looked up later.</DialogDescription></DialogHeader>
+          <div className="rounded-lg bg-muted p-4 text-center">
+            <div className="text-xs text-muted-foreground">Member number {issued?.memberNumber}</div>
+            {issued?.pin && <div className="mt-1 text-3xl font-semibold tracking-[0.3em]">{issued.pin}</div>}
+          </div>
+          <Button onClick={() => setIssued(null)}>Done</Button>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** "Workouts" and "Coach / Trainers" are the same hub, opened on a different list underneath. */
 const TrainersWorkouts = () => {
   const [params] = useSearchParams();
   const tab = params.get("tab") ?? "programs";
   return (
-  <div className="space-y-6 p-6 lg:p-8">
-    <Title title="Trainers & workouts" subtitle="Trainers see only the members assigned to them." />
-    <Tabs key={tab} defaultValue={tab}>
-      <TabsList><TabsTrigger value="programs">Programs</TabsTrigger><TabsTrigger value="trainers">Trainers</TabsTrigger><TabsTrigger value="exercises">Exercises</TabsTrigger><TabsTrigger value="sessions">Sessions</TabsTrigger></TabsList>
-      <TabsContent value="programs"><ProgramsTab /></TabsContent>
-      <TabsContent value="trainers"><TrainersTab /></TabsContent>
-      <TabsContent value="exercises"><ExercisesTab /></TabsContent>
-      <TabsContent value="sessions"><Sessions /></TabsContent>
-    </Tabs>
-  </div>
+    <div className="space-y-6 p-6 lg:p-8">
+      <Hub />
+      <Tabs key={tab} defaultValue={tab}>
+        <TabsList><TabsTrigger value="programs">Programs</TabsTrigger><TabsTrigger value="trainers">Trainers</TabsTrigger><TabsTrigger value="exercises">Exercises</TabsTrigger><TabsTrigger value="sessions">Sessions by day</TabsTrigger></TabsList>
+        <TabsContent value="programs"><ProgramsTab /></TabsContent>
+        <TabsContent value="trainers"><TrainersTab /></TabsContent>
+        <TabsContent value="exercises"><ExercisesTab /></TabsContent>
+        <TabsContent value="sessions"><Sessions /></TabsContent>
+      </Tabs>
+    </div>
   );
 };
 

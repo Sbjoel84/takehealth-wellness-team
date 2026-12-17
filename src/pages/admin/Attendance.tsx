@@ -2,10 +2,11 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Download, ShieldAlert } from "lucide-react";
 import { BusyHours } from "@/components/fitdesk/BusyHours";
-import { Empty, Loaded, Rows, Status, Text, Title } from "@/components/ecosystem/common";
+import { Choice, Empty, Loaded, Rows, Status, Text } from "@/components/ecosystem/common";
+import { MonthCalendar } from "@/components/fitdesk/MonthCalendar";
+import { PageHead, Pills, panel, primary } from "@/components/fitdesk/ui";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAction, useLoad } from "@/hooks/useLoad";
 import { useStaffAccess } from "@/hooks/useStaffAccess";
 import { useAuth } from "@/hooks/useAuth";
@@ -122,20 +123,59 @@ function Holidays({ canManage }: { canManage: boolean }) {
   );
 }
 
+/** One member's month at a time. */
+function ClientCalendar() {
+  const board = useLoad<Board>(`/api/fitdesk/attendance/board?day=${today()}`);
+  const [picked, setPicked] = useState("");
+  return (
+    <Loaded state={board}>
+      {({ members }) => {
+        const id = members.some((m) => m.patientId === picked) ? picked : members[0]?.patientId;
+        return (
+          <div className={`${panel} p-6 md:p-8`}>
+            <h2 className="text-center text-xl font-black">Attendance Contribution Calendar</h2>
+            {id ? (
+              <div className="mx-auto mt-5 max-w-xl space-y-4">
+                <Choice label="Client" value={id} onChange={setPicked} options={members.map((m) => [m.patientId, `${m.name}${m.memberNumber ? ` (${m.memberNumber})` : ""}`])} />
+                <MonthCalendar key={id} path={`/api/fitdesk/members/${id}/calendar`} />
+              </div>
+            ) : (
+              <p className="mt-2 text-center text-xs text-muted-foreground">No clients onboarded yet. Once a client has a running membership, their daily presence, times and hours logged appear here.</p>
+            )}
+          </div>
+        );
+      }}
+    </Loaded>
+  );
+}
+
+type View = "calendar" | "report" | "busy" | "holidays";
+
 const Attendance = () => {
   const { isAdmin } = useAuth();
   const { pages } = useStaffAccess();
   const canManage = isAdmin || pages.includes("attendance.manage");
   const canPunch = canManage || pages.includes("attendance.kiosk");
+  const [view, setView] = useState<View>("calendar");
+  const board = useLoad<Board>(`/api/fitdesk/attendance/board?day=${today()}`);
+  const alerts = board.data?.staff.filter((s) => s.status === "LATE" || s.status === "ABSENT").length ?? 0;
   return (
     <div className="space-y-6 p-6 lg:p-8">
-      <Title title="Attendance" subtitle="Front desk, staff punctuality, member visits and busy hours." action={canPunch ? <Button asChild variant="outline"><Link to="/fitdesk">Open scan station</Link></Button> : undefined} />
-      <Tabs defaultValue="day">
-        <TabsList><TabsTrigger value="day">Day board</TabsTrigger><TabsTrigger value="busy">Busy hours</TabsTrigger><TabsTrigger value="holidays">Holidays</TabsTrigger></TabsList>
-        <TabsContent value="day"><DayBoard canPunch={canPunch} canManage={canManage} /></TabsContent>
-        <TabsContent value="busy"><BusyHours /></TabsContent>
-        <TabsContent value="holidays"><Holidays canManage={canManage} /></TabsContent>
-      </Tabs>
+      <PageHead title="Attendance, Absenteeism & Staff Punctuality" subtitle="Live client presence matrix, daily client absenteeism alerts, and staff late-coming reports">
+        <div className="rounded-xl border border-border bg-card p-1">
+          <Pills<View> value={view} onChange={setView} options={[
+            ["calendar", "Client Calendar"],
+            ["report", <>Absenteeism &amp; Late Report{alerts > 0 && <span className="rounded-full bg-rose-500 px-1.5 text-[10px] text-white">{alerts}</span>}</>],
+            ["busy", "Busy Hours"],
+            ["holidays", "Holidays"],
+          ]} />
+        </div>
+        {canPunch && <Link to="/fitdesk/station" className={primary}>Scan Punch</Link>}
+      </PageHead>
+      {view === "calendar" && <ClientCalendar />}
+      {view === "report" && <DayBoard canPunch={canPunch} canManage={canManage} />}
+      {view === "busy" && <BusyHours />}
+      {view === "holidays" && <Holidays canManage={canManage} />}
     </div>
   );
 };

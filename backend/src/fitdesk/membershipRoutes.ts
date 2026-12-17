@@ -6,6 +6,7 @@ import { lock } from "../lib/audit.js";
 import { apiGroup, filled, HttpError, kobo, meta, paging, skipTake, text } from "../lib/http.js";
 import { accessOf, need } from "./access.js";
 import { addDays, afterFreeze, discountOf, effectiveStatus, remainingDays, settleCycle } from "./membership.js";
+import { currentStreak, lagosStamp } from "./insights.js";
 
 const api = apiGroup("/api/fitdesk", "FitDesk: membership", "user");
 
@@ -35,7 +36,16 @@ api.get("/plans", { summary: "Gym membership plans", query: z.object({ all: z.en
   const { access } = await accessOf(user);
   const staff = access.pages.includes("membership.view");
   // Anyone signed in may see what is for sale; only staff see retired plans.
-  return prisma.gymPlan.findMany({ where: staff && q.all === "true" ? {} : { active: true }, orderBy: { priceKobo: "asc" } });
+  const plans = await prisma.gymPlan.findMany({ where: staff && q.all === "true" ? {} : { active: true }, orderBy: { priceKobo: "asc" } });
+  if (!staff) return plans;
+  // A member is enrolled on the plan they last paid for, while that membership is still running.
+  const counts = await prisma.$queryRaw<{ planId: string; n: number }[]>`
+    SELECT c."planId", COUNT(*)::int AS n
+    FROM "membership" m
+    JOIN LATERAL (SELECT "planId" FROM "membership_cycle" WHERE "membershipId" = m.id AND status = 'PAID' ORDER BY "startsAt" DESC LIMIT 1) c ON true
+    WHERE m.status = 'ACTIVE' AND m."expiresAt" > now() GROUP BY 1`;
+  const enrolled = new Map(counts.map((c) => [c.planId, c.n]));
+  return plans.map((p) => ({ ...p, enrolled: enrolled.get(p.id) ?? 0 }));
 });
 
 api.post("/plans", { summary: "Create a membership plan", body: planBody, status: 201 }, async ({ user, body }) => {
@@ -207,31 +217,63 @@ const STATUS = ["ACTIVE", "EXPIRED", "FROZEN", "PENDING", "CANCELLED"] as const;
 
 api.get(
   "/memberships",
-  { summary: "Memberships, filterable", query: z.object({ ...paging, status: z.enum(STATUS).optional(), search: text(120).optional() }) },
+  { summary: "Memberships, filterable", query: z.object({ ...paging, status: z.enum(STATUS).optional(), search: text(120).optional(), only: z.enum(["expiring", "inside"]).optional() }) },
   async ({ user, query: q }) => {
     await need(user, "membership.view");
     const now = new Date();
+    // An open visit older than this was never closed, so the person is not counted as still inside.
+    const open = { checkOutAt: null, autoClosed: false, checkInAt: { gt: addDays(now, -0.67) } };
+    const patientWhere: Prisma.PatientWhereInput = {
+      ...(q.search && { OR: [{ firstName: has(q.search) }, { lastName: has(q.search) }, { memberNumber: has(q.search) }, { phone: has(q.search) }] }),
+      ...(q.only === "inside" && { attendance: { some: open } }),
+    };
     const where: Prisma.MembershipWhereInput = {
+      ...(q.only === "expiring" && { status: "ACTIVE", expiresAt: { gt: now, lte: addDays(now, 7) } }),
       ...(q.status === "ACTIVE" && { status: "ACTIVE", expiresAt: { gt: now } }),
       ...(q.status === "EXPIRED" && { status: "ACTIVE", expiresAt: { lte: now } }),
       ...(q.status && !["ACTIVE", "EXPIRED"].includes(q.status) && { status: q.status }),
-      ...(q.search && { patient: { OR: [{ firstName: has(q.search) }, { lastName: has(q.search) }, { memberNumber: has(q.search) }, { phone: has(q.search) }] } }),
+      ...(Object.keys(patientWhere).length && { patient: patientWhere }),
     };
-    const [rows, total] = await Promise.all([
+    const [rows, total, inGym] = await Promise.all([
       prisma.membership.findMany({
         where, orderBy: { expiresAt: "asc" }, ...skipTake(q),
         include: { patient: { select: { firstName: true, lastName: true, memberNumber: true, phone: true } }, cycles: { orderBy: { createdAt: "desc" }, take: 1 } },
       }),
       prisma.membership.count({ where }),
+      prisma.membership.count({ where: { patient: { attendance: { some: open } } } }),
     ]);
+
+    // Visits and trainers for this page of members only.
+    const ids = rows.map((m) => m.patientId);
+    const [visits, trainers] = await Promise.all([
+      prisma.attendance.findMany({ where: { patientId: { in: ids }, checkInAt: { gt: addDays(now, -400) } }, select: { patientId: true, checkInAt: true, checkOutAt: true, autoClosed: true } }),
+      prisma.trainerAssignment.findMany({ where: { patientId: { in: ids }, endedAt: null }, select: { patientId: true, trainer: { select: { name: true } } } }),
+    ]);
+    const today = lagosStamp(now);
+    const dayOfMonth = Number(today.slice(8, 10));
+    const trainerOf = new Map(trainers.map((t) => [t.patientId, t.trainer.name]));
+    const visitsOf = (patientId: string) => {
+      const own = visits.filter((v) => v.patientId === patientId);
+      const days = own.map((v) => lagosStamp(v.checkInAt));
+      return {
+        inside: own.some((v) => !v.checkOutAt && !v.autoClosed && v.checkInAt > open.checkInAt.gt),
+        streakDays: currentStreak(days, today),
+        // The share of this month's days, so far, on which they came in.
+        monthRatePercent: Math.round((new Set(days.filter((d) => d.startsWith(today.slice(0, 7)))).size / dayOfMonth) * 100),
+      };
+    };
     return {
       data: rows.map((m) => ({
         id: m.id, patientId: m.patientId, name: `${m.patient.firstName} ${m.patient.lastName}`.trim(),
         memberNumber: m.patient.memberNumber, phone: m.patient.phone, plan: m.cycles[0]?.planName ?? null,
+        cycleDays: m.cycles[0]?.durationDays ?? null,
         unpaidKobo: m.cycles[0]?.status === "AWAITING_PAYMENT" ? m.cycles[0].dueKobo - m.cycles[0].paidKobo : 0,
+        trainer: trainerOf.get(m.patientId) ?? null,
+        ...visitsOf(m.patientId),
         ...standing(m, now),
       })),
       meta: meta(q, total),
+      inGym,
     };
   },
 );

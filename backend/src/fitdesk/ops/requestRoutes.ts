@@ -47,15 +47,16 @@ api.post(
     await opsActor(user, ["requests.create"]);
     const dept = await prisma.department.findUnique({ where: { id: body.departmentId } });
     if (!dept?.active) throw new HttpError(400, "Choose an active department.");
-    return prisma.$transaction(async (tx) => {
+    const saved = await prisma.$transaction(async (tx) => {
       const row = await tx.opsRequest.create({
         data: { ...body, neededBy: body.neededBy ? asDate(body.neededBy) : null, reference: reference("REQ", 8), requesterId: user.id, events: { create: { toStatus: "SUBMITTED", actorId: user.id, actorName: user.name } } },
         include: { department: true },
       });
       await audit(tx, user, { action: "REQUEST_SUBMITTED", entityType: "ops_request", entityId: row.id, detail: { type: row.type, department: dept.code } });
       await notify(tx, await approversFor(tx, row), { type: "REQUEST_SUBMITTED", title: `New ${row.type.toLowerCase()} request: ${row.title}`, body: `${dept.name}, ${row.priority.toLowerCase()} priority`, link: "/admin/operations?tab=requests" }, user.id);
-      return (await shape([row]))[0];
+      return row;
     });
+    return (await shape([saved]))[0];
   },
 );
 
@@ -103,7 +104,7 @@ api.post(
   },
   async ({ user, params, body }) => {
     const { actor } = await opsActor(user, ["requests.create", "requests.approve", "departments.manage"]);
-    return prisma.$transaction(async (tx) => {
+    const saved = await prisma.$transaction(async (tx) => {
       await lock(tx, "ops_request", params.id);
       const r = await tx.opsRequest.findUnique({ where: { id: params.id }, include: { department: true } });
       if (!r) throw new HttpError(404, "Request not found.");
@@ -130,8 +131,9 @@ api.post(
         await notify(tx, [r.requesterId], { type: "REQUEST_UPDATED", title: `Your request was ${label}: ${r.title}`, body: body.note?.trim(), link: "/admin/operations?tab=requests" }, user.id);
         if (body.assigneeId) await notify(tx, [body.assigneeId], { type: "REQUEST_ASSIGNED", title: `Assigned to you: ${r.title}`, link: "/admin/operations?tab=requests" }, user.id);
       }
-      return (await shape([updated]))[0];
+      return updated;
     });
+    return (await shape([saved]))[0];
   },
 );
 

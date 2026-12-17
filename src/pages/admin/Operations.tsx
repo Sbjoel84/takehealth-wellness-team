@@ -4,6 +4,8 @@ import { Loaded, Title } from "@/components/ecosystem/common";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLoad } from "@/hooks/useLoad";
 import type { FitdeskMe } from "@/services/fitdesk";
+import { inFitdesk } from "@/lib/fitdeskMode";
+import Analytics from "./operations/Analytics";
 import Deliverables from "./operations/Deliverables";
 import DepartmentsReports from "./operations/DepartmentsReports";
 import Expenses from "./operations/Expenses";
@@ -14,6 +16,13 @@ import Requests from "./operations/Requests";
 const Operations = () => {
   const [params, setParams] = useSearchParams();
   const me = useLoad<FitdeskMe>("/api/fitdesk/me");
+  const tab = params.get("tab");
+  // In FitDesk, billing and reports are menu entries of their own rather than tabs.
+  if (tab === "analytics") return <Analytics />;
+  if (tab === "expenses" && inFitdesk("/admin/operations")) {
+    return <div className="p-6 lg:p-8"><Loaded state={me}>{({ pages }) => <Expenses pages={pages} />}</Loaded></div>;
+  }
+
   return (
     <div className="space-y-6 p-6 lg:p-8">
       <Title title="Operations" subtitle="Requests, approvals, expenses, stock and deliverables across the eight departments." />

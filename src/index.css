@@ -271,3 +271,8 @@
   --border: 220 28% 20%;
   --input: 220 28% 20%;
 }
+
+/* FitDesk headings are plain, not the website's serif. */
+.fitdesk h1, .fitdesk h2, .fitdesk h3 {
+  font-family: inherit;
+}

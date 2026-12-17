@@ -1,23 +1,20 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { RegisterMember } from "@/components/fitdesk/RegisterMember";
-import { Dumbbell } from "lucide-react";
+import { Check, Crown, Dumbbell, Flame, MoreHorizontal, Plus, QrCode, Search, UserPlus } from "lucide-react";
+import { DataTable, PageHead, Pills, accent, panel, primary, secondary } from "@/components/fitdesk/ui";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useAuth } from "@/hooks/useAuth";
+import { useStaffAccess } from "@/hooks/useStaffAccess";
+import { inFitdesk } from "@/lib/fitdeskMode";
 import { ClientPicker, type PickedClient } from "@/components/admin/ClientPicker";
-import { Empty, ErrorNote, Loaded, Pages, Rows, Choice, Text, Title } from "@/components/ecosystem/common";
-import { Badge } from "@/components/ui/badge";
+import { Choice, Empty, ErrorNote, Loaded, Pages, Text } from "@/components/ecosystem/common";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLoad } from "@/hooks/useLoad";
 import { useToast } from "@/hooks/use-toast";
 import { dateText, errorText, naira, query, toKobo, words, type Meta, patch, post } from "@/services/ecosystem";
 import { membershipApi, newKey, staffApi, PAY_METHODS, type GymPlan, type MembershipDetail, type MembershipRow } from "@/services/fitdesk";
-
-const STATE_STYLE: Record<string, string> = {
-  ACTIVE: "bg-emerald-100 text-emerald-800", EXPIRED: "bg-red-100 text-red-800", FROZEN: "bg-sky-100 text-sky-800",
-  PENDING: "bg-amber-100 text-amber-800", CANCELLED: "bg-slate-200 text-slate-700",
-};
-const StateBadge = ({ value }: { value: string }) => <Badge variant="secondary" className={STATE_STYLE[value]}>{words(value)}</Badge>;
 
 /** Sell or renew a membership for one member, optionally taking a first payment. */
 function SellDialog({ open, onClose, plans, preset, onDone }: {
@@ -131,17 +128,22 @@ function PayDialog({ row, onClose, onDone }: { row: MembershipRow | null; onClos
   );
 }
 
-function Plans({ plans }: { plans: ReturnType<typeof useLoad<GymPlan[]>> }) {
+const PLAN_COLOURS = ["#6366F1", "#16A34A", "#3B82F6", "#EC4899", "#F59E0B", "#14B8A6"];
+
+/** The plans on sale, as cards, with how many members are on each. */
+function Plans() {
   const { toast } = useToast();
-  const [form, setForm] = useState({ name: "", price: "", days: "30", features: "" });
+  const plans = useLoad<GymPlan[]>("/api/fitdesk/plans?all=true");
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState({ name: "", price: "", days: "28", description: "", features: "" });
   const [error, setError] = useState<string | null>(null);
   const create = async () => {
     const priceKobo = toKobo(form.price);
     const durationDays = Number(form.days);
     if (!form.name.trim() || priceKobo === null || !Number.isInteger(durationDays) || durationDays < 1) return setError("Give a name, a price and a number of days.");
     try {
-      await post("/api/fitdesk/plans", { name: form.name.trim(), priceKobo, durationDays, features: form.features.split(",").map((x) => x.trim()).filter(Boolean) });
-      setForm({ name: "", price: "", days: "30", features: "" }); setError(null); plans.reload();
+      await post("/api/fitdesk/plans", { name: form.name.trim(), priceKobo, durationDays, description: form.description.trim() || undefined, features: form.features.split(",").map((x) => x.trim()).filter(Boolean) });
+      setForm({ name: "", price: "", days: "28", description: "", features: "" }); setError(null); setAdding(false); plans.reload();
       toast({ title: "Plan added" });
     } catch (err) { setError(errorText(err)); }
   };
@@ -150,41 +152,84 @@ function Plans({ plans }: { plans: ReturnType<typeof useLoad<GymPlan[]>> }) {
     catch (err) { toast({ title: errorText(err), variant: "destructive" }); }
   };
   return (
-    <div className="space-y-6">
-      <div className="grid items-end gap-4 rounded-lg border p-4 sm:grid-cols-[2fr_1fr_1fr_auto]">
-        <Text label="Plan name" value={form.name} onChange={(name) => setForm({ ...form, name })} />
-        <Text label="Price (₦)" value={form.price} onChange={(price) => setForm({ ...form, price })} inputMode="decimal" />
-        <Text label="Days" value={form.days} onChange={(days) => setForm({ ...form, days })} inputMode="numeric" />
-        <Button onClick={create}>Add plan</Button>
-        <div className="sm:col-span-4"><Text label="Features (separate with commas)" value={form.features} onChange={(features) => setForm({ ...form, features })} /></div>
-        {error && <div className="sm:col-span-4"><ErrorNote>{error}</ErrorNote></div>}
-      </div>
+    <div className="space-y-6 p-6 lg:p-8">
+      <PageHead title="Membership Plans & Subscriptions" subtitle="Configurable cycle durations, pricing, privileges, and live member counts">
+        {!inFitdesk("/admin/gym") && <Link to="/admin/gym" className={secondary}>Client directory</Link>}
+        <button className={primary} onClick={() => setAdding(true)}><Plus className="h-4 w-4" />Add Plan</button>
+      </PageHead>
       <Loaded state={plans}>
         {(list) => list.length ? (
-          <Rows head={["Plan", "Price", "Length", "Status", ""]}>
-            {list.map((p) => (
-              <tr key={p.id}>
-                <td><div className="font-medium">{p.name}</div>{!!p.features?.length && <div className="text-xs text-muted-foreground">{p.features.join(" · ")}</div>}</td><td>{naira(p.priceKobo)}</td><td>{p.durationDays} days</td>
-                <td>{p.active ? "On sale" : "Retired"}</td>
-                <td className="text-right"><Button size="sm" variant="outline" onClick={() => toggle(p)}>{p.active ? "Retire" : "Put on sale"}</Button></td>
-              </tr>
+          <div className="grid gap-4 md:grid-cols-2">
+            {list.map((p, i) => (
+              <div key={p.id} className={`${panel} flex flex-col justify-between p-6`}>
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-12 w-12 items-center justify-center rounded-2xl text-white" style={{ backgroundColor: PLAN_COLOURS[i % PLAN_COLOURS.length] }}><Crown className="h-6 w-6" /></span>
+                      <div>
+                        <h3 className="text-lg font-black">{p.name}</h3>
+                        <p className="text-xs font-semibold text-muted-foreground">{p.durationDays} Days Cycle{p.enrolled != null && ` • ${p.enrolled} enrolled ${p.enrolled === 1 ? "member" : "members"}`}</p>
+                      </div>
+                    </div>
+                    <span className="text-xl font-black">{naira(p.priceKobo)}</span>
+                  </div>
+                  {p.description && <p className="mt-4 text-xs font-medium leading-relaxed">{p.description}</p>}
+                  {!!p.features?.length && (
+                    <ul className="mt-4 space-y-2 border-t border-border pt-4">
+                      {p.features.map((f) => <li key={f} className="flex items-center gap-2 text-xs"><Check className={`h-3.5 w-3.5 ${accent}`} />{f}</li>)}
+                    </ul>
+                  )}
+                </div>
+                <div className="mt-6 flex items-center justify-between border-t border-border pt-4">
+                  <span className={`flex items-center gap-1.5 text-xs font-bold ${p.active ? accent : "text-muted-foreground"}`}>
+                    <span className={`h-2 w-2 rounded-full ${p.active ? "bg-[#8CE024]" : "bg-muted-foreground"}`} />{p.active ? "Active in Reception Kiosk" : "Retired"}
+                  </span>
+                  <button className="text-[11px] font-bold text-muted-foreground hover:text-foreground" onClick={() => toggle(p)}>{p.active ? "Retire plan" : "Put on sale"}</button>
+                </div>
+              </div>
             ))}
-          </Rows>
-        ) : <Empty title="No plans yet">Add the first plan above.</Empty>}
+          </div>
+        ) : <Empty title="No membership plans configured yet">Click "Add Plan" above.</Empty>}
       </Loaded>
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Add New Membership Plan</DialogTitle><DialogDescription>Members who already paid keep what they paid for.</DialogDescription></DialogHeader>
+          <div className="space-y-4">
+            <Text label="Plan name" value={form.name} onChange={(name) => setForm({ ...form, name })} />
+            <div className="grid grid-cols-2 gap-3">
+              <Text label="Price (₦)" value={form.price} onChange={(price) => setForm({ ...form, price })} inputMode="decimal" />
+              <Text label="Days" value={form.days} onChange={(days) => setForm({ ...form, days })} inputMode="numeric" />
+            </div>
+            <Text label="Description" long value={form.description} onChange={(description) => setForm({ ...form, description })} />
+            <Text label="Features (separate with commas)" value={form.features} onChange={(features) => setForm({ ...form, features })} />
+            {error && <ErrorNote>{error}</ErrorNote>}
+            <Button className="w-full" onClick={create}>Create plan</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-const GymMembership = () => {
+type Show = "ALL" | "ACTIVE" | "EXPIRING" | "INSIDE" | "PENDING" | "EXPIRED" | "FROZEN";
+
+/** The member directory: who they are, what they paid for, and whether they are in the gym now. */
+function Directory() {
   const { toast } = useToast();
+  const { isAdmin } = useAuth();
+  const { pages } = useStaffAccess();
+  const has = (page: string) => isAdmin || pages.includes(page);
   const [params] = useSearchParams();
-  const [filter, setFilter] = useState({ status: params.get("status") ?? "", search: params.get("search") ?? "", page: 1 });
-  const [registering, setRegistering] = useState(false);
-  useEffect(() => { setFilter((x) => ({ ...x, status: params.get("status") ?? "", search: params.get("search") ?? "", page: 1 })); }, [params]);
-  const list = useLoad<{ data: MembershipRow[]; meta: Meta }>(`/api/fitdesk/memberships${query({ ...filter, limit: 20 })}`);
+  const fromLink = () => ({ show: (params.get("status") ?? "ALL") as Show, search: params.get("search") ?? "", page: 1 });
+  const [filter, setFilter] = useState(fromLink);
+  useEffect(() => setFilter(fromLink()), [params]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useLoad<{ data: MembershipRow[]; meta: Meta; inGym?: number }>(`/api/fitdesk/memberships${query({
+    search: filter.search, page: filter.page, limit: 20,
+    only: filter.show === "EXPIRING" ? "expiring" : filter.show === "INSIDE" ? "inside" : "",
+    status: ["ALL", "EXPIRING", "INSIDE"].includes(filter.show) ? "" : filter.show,
+  })}`);
   const plans = useLoad<GymPlan[]>("/api/fitdesk/plans?all=true");
-  const expiring = useLoad<{ patientId: string }[]>("/api/fitdesk/memberships/expiring?days=7");
+  const [registering, setRegistering] = useState(false);
   const [selling, setSelling] = useState<PickedClient | null | undefined>(undefined);
   const [paying, setPaying] = useState<MembershipRow | null>(null);
   const [issued, setIssued] = useState<{ name: string; memberNumber: string; pin?: string } | null>(null);
@@ -195,57 +240,99 @@ const GymMembership = () => {
       list.reload();
     } catch (err) { toast({ title: errorText(err), variant: "destructive" }); }
   };
-  const reloadAll = () => { list.reload(); expiring.reload(); };
-
   const act = async (fn: () => Promise<unknown>, done: string) => {
-    try { await fn(); toast({ title: done }); reloadAll(); }
+    try { await fn(); toast({ title: done }); list.reload(); }
     catch (err) { toast({ title: errorText(err), variant: "destructive" }); }
   };
+  const punch = (m: MembershipRow) => act(() => post("/api/fitdesk/attendance/punch", { patientId: m.patientId }), `${m.name} ${m.inside ? "checked out" : "checked in"}`);
+  const inGym = list.data?.inGym;
 
   return (
     <div className="space-y-6 p-6 lg:p-8">
-      <Title title="Gym memberships" subtitle={`${expiring.data?.length ?? 0} ending in the next 7 days`}
-        action={<div className="flex gap-2"><Button variant="outline" onClick={() => setRegistering(true)}>Register member</Button><Button onClick={() => setSelling(null)}><Dumbbell className="mr-2 h-4 w-4" />Sell or renew</Button></div>} />
-      <RegisterMember open={registering} onClose={() => setRegistering(false)} onRegistered={(m) => setSelling(m)} />
-      <Tabs key={params.get("tab")} defaultValue={params.get("tab") ?? "members"}>
-        <TabsList><TabsTrigger value="members">Memberships</TabsTrigger><TabsTrigger value="plans">Plans</TabsTrigger></TabsList>
-        <TabsContent value="members" className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:max-w-2xl">
-            <Text label="Search" value={filter.search} placeholder="Name, member number or phone" onChange={(search) => setFilter({ ...filter, search, page: 1 })} />
-            <Choice label="Status" value={filter.status} blank="All" onChange={(status) => setFilter({ ...filter, status, page: 1 })}
-              options={["ACTIVE", "EXPIRED", "FROZEN", "PENDING"].map((s) => [s, words(s)] as [string, string])} />
-          </div>
-          <Loaded state={list}>
-            {({ data, meta }) => data.length ? (
-              <>
-                <Rows head={["Member", "Plan", "Status", "Expires", "Days left", ""]}>
-                  {data.map((m) => (
-                    <tr key={m.id}>
-                      <td><Link to={`/admin/gym/members/${m.patientId}`} className="font-medium underline-offset-2 hover:underline">{m.name}</Link><div className="text-xs text-muted-foreground">{m.memberNumber ?? "No member number"}</div></td>
-                      <td>{m.plan ?? "–"}{m.unpaidKobo > 0 && <div className="text-xs text-amber-700">Owes {naira(m.unpaidKobo)}</div>}</td>
-                      <td><StateBadge value={m.status} /></td>
-                      <td>{m.expiresAt ? dateText(m.expiresAt) : "–"}</td>
-                      <td>{m.remainingDays}</td>
-                      <td className="space-x-2 whitespace-nowrap text-right">
-                        <Button size="sm" variant="ghost" onClick={() => issue(m, !!m.memberNumber)}>{m.memberNumber ? "Reset PIN" : "Issue number & PIN"}</Button>
-                        {m.unpaidKobo > 0 && <Button size="sm" onClick={() => setPaying(m)}>Record payment</Button>}
-                        {m.status === "ACTIVE" && <Button size="sm" variant="outline" onClick={() => act(() => membershipApi.freeze(m.patientId), "Membership frozen")}>Freeze</Button>}
-                        {m.status === "FROZEN" && <Button size="sm" variant="outline" onClick={() => act(() => membershipApi.reactivate(m.patientId), "Membership reactivated")}>Reactivate</Button>}
-                        {m.unpaidKobo === 0 && m.status !== "FROZEN" && m.status !== "CANCELLED" && (
-                          <Button size="sm" variant="outline" onClick={() => setSelling({ id: m.patientId, name: m.name })}>Renew</Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </Rows>
-                <Pages meta={meta} onPage={(page) => setFilter({ ...filter, page })} />
-              </>
-            ) : <Empty title="No memberships found">Sell the first one with the button above.</Empty>}
-          </Loaded>
-        </TabsContent>
-        <TabsContent value="plans"><Plans plans={plans} /></TabsContent>
-      </Tabs>
-      <SellDialog open={selling !== undefined} onClose={() => setSelling(undefined)} plans={plans.data ?? []} preset={selling ?? null} onDone={reloadAll} />
+      <PageHead title="Clients & Member Directory" subtitle="Complete member records, subscription cycles, workout streaks, and QR pass management">
+        {!inFitdesk("/admin/gym") && <Link to="/admin/gym?tab=plans" className={secondary}>Membership plans</Link>}
+        {has("attendance.kiosk") && <Link to="/fitdesk/station" className={secondary}><QrCode className={`h-4 w-4 ${accent}`} />Scan Station</Link>}
+        {has("membership.manage") && <button className={secondary} onClick={() => setSelling(null)}><Dumbbell className={`h-4 w-4 ${accent}`} />Sell or renew</button>}
+        {has("members.manage") && <button className={primary} onClick={() => setRegistering(true)}><UserPlus className="h-4 w-4" />Register Member</button>}
+      </PageHead>
+
+      <div className={`${panel} flex flex-col items-center justify-between gap-3 p-3 sm:flex-row`}>
+        <div className="relative w-full sm:w-80">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <input aria-label="Search by name, ID or phone" placeholder="Search by name, ID, phone..." value={filter.search}
+            onChange={(e) => setFilter({ ...filter, search: e.target.value, page: 1 })}
+            className="w-full rounded-xl border border-border bg-muted py-1.5 pl-9 pr-3 text-xs font-semibold outline-none focus:border-[#15803D]" />
+        </div>
+        <Pills<Show> value={filter.show} onChange={(show) => setFilter({ ...filter, show, page: 1 })} options={[
+          ["ALL", "All"], ["ACTIVE", "Active"], ["EXPIRING", "Expiring Soon"], ["INSIDE", inGym == null ? "Currently in Gym" : `Currently in Gym (${inGym})`],
+          ["PENDING", "Awaiting payment"], ["EXPIRED", "Expired"], ["FROZEN", "Frozen"],
+        ]} />
+      </div>
+
+      <Loaded state={list}>
+        {({ data, meta }) => (
+          <>
+            <DataTable head={["Member", "Plan & Cycle", "Streak & Attendance", "Assigned Trainer", "Renewal Due", "Floor Status", "Actions"]} empty={!data.length && "No members found."}>
+              {data.map((m) => (
+                <tr key={m.id}>
+                  <td>
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-xs font-bold text-white">{m.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
+                      <div>
+                        <Link to={`/admin/gym/members/${m.patientId}`} className="font-extrabold hover:underline">{m.name}</Link>
+                        <p className="font-mono text-[11px] text-muted-foreground">{m.memberNumber ?? "No member number"}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <span className="font-bold">{m.plan ?? "No plan"}</span>
+                    {m.cycleDays != null && <p className="text-[11px] text-muted-foreground">{m.cycleDays} Days Cycle</p>}
+                    {m.unpaidKobo > 0 && <p className="text-[11px] font-bold text-amber-600">Owes {naira(m.unpaidKobo)}</p>}
+                  </td>
+                  <td>
+                    <div className="flex items-center gap-3">
+                      <span className="flex items-center gap-1 font-bold text-orange-500" title="Days in a row"><Flame className="h-3.5 w-3.5" />{m.streakDays ?? 0}d</span>
+                      <span className={`rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold ${accent}`} title="Days visited this month so far">{m.monthRatePercent ?? 0}%</span>
+                    </div>
+                  </td>
+                  <td className="font-semibold">{m.trainer ?? "Self-Guided"}</td>
+                  <td>
+                    <span className={`font-bold ${m.status === "ACTIVE" && m.remainingDays <= 3 ? "text-rose-500" : ""}`}>{m.expiresAt ? dateText(m.expiresAt) : "–"}</span>
+                    <p className="text-[10px] text-muted-foreground">{m.status === "ACTIVE" ? `${m.remainingDays} days remaining` : words(m.status)}</p>
+                  </td>
+                  <td>
+                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${m.inside ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-muted text-muted-foreground"}`}>
+                      <span className={`h-2 w-2 rounded-full ${m.inside ? "bg-[#8CE024]" : "bg-muted-foreground"}`} />{m.inside ? "In Gym" : "Away"}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="flex items-center justify-end gap-2">
+                      {(has("attendance.kiosk") || has("attendance.manage")) && (
+                        <button onClick={() => punch(m)} className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${m.inside ? "bg-rose-500/10 text-rose-600 dark:text-rose-300" : `bg-emerald-500/10 ${accent}`}`}>{m.inside ? "Check Out" : "Check In"}</button>
+                      )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger aria-label={`More actions for ${m.name}`} className="rounded-lg p-1 text-muted-foreground hover:bg-muted"><MoreHorizontal className="h-4 w-4" /></DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem asChild><Link to={`/admin/gym/members/${m.patientId}`}>Open record</Link></DropdownMenuItem>
+                          {has("members.manage") && <DropdownMenuItem onClick={() => issue(m, !!m.memberNumber)}>{m.memberNumber ? "Reset PIN" : "Issue number & PIN"}</DropdownMenuItem>}
+                          {has("membership.manage") && m.unpaidKobo > 0 && <DropdownMenuItem onClick={() => setPaying(m)}>Record payment</DropdownMenuItem>}
+                          {has("membership.manage") && m.status === "ACTIVE" && <DropdownMenuItem onClick={() => act(() => membershipApi.freeze(m.patientId), "Membership frozen")}>Freeze</DropdownMenuItem>}
+                          {has("membership.manage") && m.status === "FROZEN" && <DropdownMenuItem onClick={() => act(() => membershipApi.reactivate(m.patientId), "Membership reactivated")}>Reactivate</DropdownMenuItem>}
+                          {has("membership.manage") && m.unpaidKobo === 0 && m.status !== "FROZEN" && m.status !== "CANCELLED" && <DropdownMenuItem onClick={() => setSelling({ id: m.patientId, name: m.name })}>Renew</DropdownMenuItem>}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </DataTable>
+            <Pages meta={meta} onPage={(page) => setFilter({ ...filter, page })} />
+          </>
+        )}
+      </Loaded>
+
+      <RegisterMember open={registering} onClose={() => setRegistering(false)} onRegistered={(m) => { list.reload(); if (has("membership.manage")) setSelling(m); }} />
+      <SellDialog open={selling !== undefined} onClose={() => setSelling(undefined)} plans={plans.data ?? []} preset={selling ?? null} onDone={list.reload} />
       <Dialog open={!!issued} onOpenChange={(o) => !o && setIssued(null)}>
         <DialogContent>
           <DialogHeader>
@@ -259,9 +346,15 @@ const GymMembership = () => {
           <Button onClick={() => setIssued(null)}>Done</Button>
         </DialogContent>
       </Dialog>
-      <PayDialog row={paying} onClose={() => setPaying(null)} onDone={reloadAll} />
+      <PayDialog row={paying} onClose={() => setPaying(null)} onDone={list.reload} />
     </div>
   );
+}
+
+/** Clients and Memberships are separate entries in the FitDesk menu, sharing this address. */
+const GymMembership = () => {
+  const [params] = useSearchParams();
+  return params.get("tab") === "plans" ? <Plans /> : <Directory />;
 };
 
 export default GymMembership;

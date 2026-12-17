@@ -41,6 +41,7 @@ export const describePunch = (r: PunchResult) =>
 export type MembershipState = "NONE" | "PENDING" | "ACTIVE" | "EXPIRED" | "FROZEN" | "CANCELLED";
 export interface GymPlan {
   features?: string[];
+  enrolled?: number;
   id: string;
   name: string;
   description: string | null;
@@ -55,6 +56,11 @@ export interface MembershipRow {
   memberNumber: string | null;
   phone: string | null;
   plan: string | null;
+  cycleDays?: number | null;
+  trainer?: string | null;
+  inside?: boolean;
+  streakDays?: number;
+  monthRatePercent?: number;
   unpaidKobo: number;
   status: MembershipState;
   startsAt: string | null;

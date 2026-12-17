@@ -11,7 +11,7 @@ import type { DeptReport } from "@/services/gym";
 import { fileToBase64, type Dept } from "@/services/operations";
 import { serverBase } from "@/services/server";
 
-async function openFile(id: string) {
+export async function openFile(id: string) {
   const res = await fetch(`${await serverBase()}/api/fitdesk/department-reports/${id}/file`, { headers: { Authorization: `Bearer ${getToken() ?? ""}` }, credentials: "include" });
   if (!res.ok) throw new Error("The file could not be opened.");
   const url = URL.createObjectURL(await res.blob());
@@ -19,7 +19,7 @@ async function openFile(id: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-function Send({ onSent }: { onSent: () => void }) {
+export function SendReport({ onSent }: { onSent: () => void }) {
   const depts = useLoad<Dept[]>("/api/fitdesk/departments");
   const [f, setF] = useState({ departmentId: "", type: "DAILY", periodLabel: "", highlights: "", challenges: "" });
   const [file, setFile] = useState<File | null>(null);
@@ -73,7 +73,7 @@ export function DeptReports({ review = false, canSend = false }: { review?: bool
   const list = useLoad<DeptReport[]>(`/api/fitdesk/department-reports?scope=${review ? "review" : "mine"}`);
   return (
     <div className="space-y-4">
-      {canSend && <Send onSent={list.reload} />}
+      {canSend && <SendReport onSent={list.reload} />}
       <Loaded state={list}>
         {(rows) => rows.length ? <div className="space-y-3">{rows.map((r) => <Report key={r.id} r={r} review={review} onDone={list.reload} />)}</div> : <Empty title="No department reports" />}
       </Loaded>

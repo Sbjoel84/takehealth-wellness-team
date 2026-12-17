@@ -1,8 +1,8 @@
 import { Suspense, useEffect, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  BarChart3, Bell, Boxes, Briefcase, CalendarCheck, ClipboardList, Compass, CreditCard, Dumbbell, FileUp,
-  HeartPulse, LayoutDashboard, Layers, LogOut, Menu, MessageSquare, Moon, Plus, QrCode, Receipt, Search,
+  BarChart3, Bell, Boxes, Briefcase, CalendarCheck, ClipboardList, Compass, CreditCard, Dumbbell,
+  LayoutDashboard, Layers, LogOut, Menu, MessageSquare, Moon, Plus, QrCode, Receipt, Search,
   Settings, ShieldCheck, Sun, UserCheck, Users, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,22 +10,21 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { PageLoader } from "@/components/ui/PageLoader";
 import { NotificationBell } from "@/components/layout/NotificationBell";
 import { useAuth } from "@/hooks/useAuth";
+import { useLoad } from "@/hooks/useLoad";
 import { canOpen, useStaffAccess } from "@/hooks/useStaffAccess";
 import { leaveFitdesk } from "@/lib/fitdeskMode";
 
 type Item = [label: string, to: string, icon: typeof Users];
 const MENU: Item[] = [
   ["Dashboard", "/admin/fitdesk", LayoutDashboard],
-  ["QR Check-In Station", "/fitdesk", QrCode],
+  ["QR Check-In Station", "/fitdesk/station", QrCode],
   ["Clients", "/admin/gym", Users],
   ["Memberships", "/admin/gym?tab=plans", CreditCard],
   ["Attendance", "/admin/attendance", CalendarCheck],
-  ["Workouts", "/admin/trainers?tab=programs", Dumbbell],
+  ["Workouts", "/admin/trainers", Dumbbell],
   ["Coach / Trainers", "/admin/trainers?tab=trainers", UserCheck],
-  ["Assessments", "/admin/assessments", HeartPulse],
-  ["AFit Imports", "/admin/afit", FileUp],
-  ["Billing & Payments", "/admin/gym?status=PENDING", Receipt],
-  ["Reports & Analytics", "/admin/operations?tab=departments", BarChart3],
+  ["Billing & Payments", "/admin/operations?tab=expenses", Receipt],
+  ["Reports & Analytics", "/admin/operations?tab=analytics", BarChart3],
   ["Operations OS", "/admin/approvals", Briefcase],
   ["Service Requests", "/admin/operations?tab=requests", Layers],
   ["Inventory Store", "/admin/operations?tab=inventory", Boxes],
@@ -41,6 +40,8 @@ const QUICK: Item[] = [
 ];
 
 const pill = "inline-flex h-9 items-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-semibold";
+
+const badge = "ml-auto rounded-md bg-[#82C326]/20 px-1.5 py-0.5 text-[10px] font-black text-[#8CE024]";
 
 /** The FitDesk frame around the staff screens: green menu, search, quick actions. */
 export function FitdeskShell() {
@@ -64,12 +65,14 @@ export function FitdeskShell() {
 
   const allowed = (to: string) => {
     const path = to.split("?")[0];
-    if (path === "/fitdesk") return isAdmin || pages.includes("attendance.kiosk");
+    if (path.startsWith("/fitdesk")) return isAdmin || pages.includes("attendance.kiosk");
     return isAdmin || canOpen(path, pages);
   };
   const here = pathname + search;
   // A link with a tab matches that tab; a plain one matches its page unless a tab link does.
   const active = (to: string) => (to.includes("?") ? here === to : pathname === to && !MENU.some(([, other]) => other === here && other !== to));
+  const shifts = useLoad<{ data: { checkOutAt: string | null; autoClosed: boolean }[] }>(me?.staffCode ? "/api/fitdesk/me/shifts" : null);
+  const onShift = !!shifts.data?.data[0] && !shifts.data.data[0].checkOutAt && !shifts.data.data[0].autoClosed;
   const name = (user as { name?: string } | null)?.name ?? "";
   const role = (user as { role?: string } | null)?.role === "ADMIN" ? "Super Admin" : (me?.role ?? "Staff").replace(/_/g, " ");
 
@@ -98,13 +101,10 @@ export function FitdeskShell() {
         </nav>
         <div className="space-y-2 border-t border-white/10 p-2">
           {allowed("/admin/my-pass") && (
-            <Link to="/admin/my-pass" className="flex items-center gap-2 rounded-xl border border-[#82C326]/40 px-3 py-2.5 text-sm font-bold"><QrCode className="h-4 w-4 text-[#8CE024]" />My Staff QR &amp; Clock</Link>
+            <Link to="/admin/my-pass" className="flex items-center gap-2 rounded-xl border border-[#82C326]/40 px-3 py-2.5 text-sm font-bold text-[#8CE024]"><QrCode className="h-4 w-4" />My Staff QR &amp; Clock<span className={badge}>{onShift ? "IN" : "OUT"}</span></Link>
           )}
           {allowed("/fitdesk") && (
-            <Link to="/fitdesk" className="flex items-center gap-2 rounded-xl border border-white/15 px-3 py-2.5 text-sm font-bold"><Compass className="h-4 w-4 text-[#8CE024]" />Front QR Gate</Link>
-          )}
-          {isAdmin && (
-            <Link to="/admin" onClick={leaveFitdesk} className="block px-3 py-1 text-xs text-slate-400 hover:text-white">Website admin</Link>
+            <Link to="/fitdesk" className="flex items-center gap-2 rounded-xl border border-white/15 px-3 py-2.5 text-sm font-bold"><Compass className="h-4 w-4 text-[#8CE024]" />Front QR Gate<span className={badge}>Kiosk</span></Link>
           )}
         </div>
       </aside>
@@ -121,8 +121,9 @@ export function FitdeskShell() {
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <span className={`${pill} hidden xl:inline-flex`}>{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" })}</span>
             <button className={pill} onClick={() => setLight(!light)}>{light ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}{light ? "Dark" : "Light"}</button>
-            <span className={`${pill} hidden capitalize md:inline-flex`}><ShieldCheck className="h-4 w-4 text-[#82C326]" />{role}</span>
-            <Link to="/security" className={pill} aria-label="Security and privacy"><ShieldCheck className="h-4 w-4" /></Link>
+            {allowed("/admin/my-pass") && <Link to="/admin/my-pass" className={`${pill} hidden text-[#15803D] dark:text-[#82C326] md:inline-flex`}><QrCode className="h-4 w-4" />My Staff QR</Link>}
+            {allowed("/fitdesk") && <Link to="/fitdesk" className={`${pill} hidden md:inline-flex`}><Compass className="h-4 w-4" />Front Gate</Link>}
+            <span className={`${pill} hidden capitalize text-[#15803D] dark:text-[#82C326] md:inline-flex`}><ShieldCheck className="h-4 w-4" />{role}</span>
             <button className={pill} onClick={signOut}><LogOut className="h-4 w-4" />Logout</button>
             {QUICK.some(([, to]) => allowed(to)) && (
               <DropdownMenu>
@@ -131,7 +132,13 @@ export function FitdeskShell() {
               </DropdownMenu>
             )}
             <NotificationBell />
-            <span title={name} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#15803D] text-sm font-bold text-white">{name.slice(0, 1).toUpperCase()}</span>
+            <DropdownMenu>
+              <DropdownMenuTrigger aria-label="Your account" title={name} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#15803D] text-sm font-bold text-white">{name.slice(0, 1).toUpperCase()}</DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem asChild><Link to="/security">Security and privacy</Link></DropdownMenuItem>
+                {isAdmin && <DropdownMenuItem asChild><Link to="/admin" onClick={leaveFitdesk}>Website admin</Link></DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
         <main className="min-h-screen">

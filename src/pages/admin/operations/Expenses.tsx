@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { Choice, Empty, ErrorNote, Loaded, Pages, Rows, Status, Text } from "@/components/ecosystem/common";
+import { Choice, ErrorNote, Loaded, Pages, Status, Text } from "@/components/ecosystem/common";
+import { DataTable, Kpi, PageHead, Pills, accent, primary } from "@/components/fitdesk/ui";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLoad } from "@/hooks/useLoad";
@@ -61,37 +63,58 @@ export default function Expenses({ pages, initialScope = "mine" }: { pages: stri
   const [asking, setAsking] = useState<{ id: string; decision: "REJECTED" } | null>(null);
   const [note, setNote] = useState("");
   const list = useLoad<{ data: Expense[]; meta: Meta }>(`/api/fitdesk/expenses${query({ scope, page, limit: 20 })}`);
+  const totals = useLoad<{ scope: string; settledKobo: number; pendingKobo: number; revenueKobo: number | null }>("/api/fitdesk/expenses/summary");
+  const reload = () => { void list.reload(); void totals.reload(); };
   const run = async (fn: () => Promise<unknown>, done: string) => {
-    try { await fn(); toast({ title: done }); list.reload(); } catch (err) { toast({ title: errorText(err), variant: "destructive" }); }
+    try { await fn(); toast({ title: done }); reload(); } catch (err) { toast({ title: errorText(err), variant: "destructive" }); }
   };
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <Choice label="Show" value={scope} onChange={(v) => { setScope(v); setPage(1); }} options={[["mine", "My claims"], ...(reviewer ? [["review", "Waiting for review or payment"], ["all", "All claims"]] as [string, string][] : [])]} />
-        <Button onClick={() => setCreating(true)}>Claim an expense</Button>
+    <div className="space-y-6">
+      <PageHead title="Expenses & Financial Disbursals" subtitle="Departmental spending governance, receipt audit trails, and settlement processing">
+        <button className={primary} onClick={() => setCreating(true)}><Plus className="h-4 w-4" />Submit Expense Claim</button>
+      </PageHead>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Kpi label="Total Settled / Approved" value={naira(totals.data?.settledKobo ?? 0)} note={totals.data?.scope === "mine" ? "Your claims" : "Live operational spend"} />
+        <Kpi label="Pending Review" value={naira(totals.data?.pendingKobo ?? 0)} valueClass="text-amber-500" note={<span className="text-amber-500">Awaiting finance sign-off</span>} />
+        <Kpi label="Recorded Membership Revenue" valueClass={accent}
+          value={totals.data?.revenueKobo == null ? "–" : naira(totals.data.revenueKobo)}
+          note={!totals.data || totals.data.revenueKobo == null ? "Shown to management" : totals.data.revenueKobo ? `Operating margin: ${Math.round(((totals.data.revenueKobo - totals.data.settledKobo) / totals.data.revenueKobo) * 100)}%` : "Awaiting billing cycles"} />
       </div>
+
+      {reviewer && <Pills value={scope} onChange={(v) => { setScope(v); setPage(1); }} options={[["mine", "My claims"], ["review", "Waiting for review or payment"], ["all", "All claims"]]} />}
+
       <Loaded state={list}>
-        {({ data, meta }) => data.length ? (
+        {({ data, meta }) => (
           <>
-            <Rows head={["Claim", "Amount", "Status", "Claimant", "Receipts", ""]}>
+            <DataTable head={["Expense ID", "Department", "Purpose & Supplier", "Amount", "Category", "Status", "Actions"]}
+              empty={!data.length && 'No expense claims recorded yet. Click "Submit Expense Claim" to log departmental spend.'}>
               {data.map((e) => (
                 <tr key={e.id}>
-                  <td><div className="font-medium">{e.title}</div><div className="text-xs text-muted-foreground">{e.reference} · {e.department} · {dateText(e.incurredOn)}{e.supplier ? ` · ${e.supplier}` : ""}</div>{e.reviewNote && <div className="text-xs text-muted-foreground">Note: {e.reviewNote}</div>}</td>
-                  <td>{naira(e.amountKobo)}</td><td><Status value={e.status} /></td><td>{e.claimant}</td>
-                  <td>{e.receipts.length ? e.receipts.map((r, i) => <button key={r.id} className="mr-2 text-primary underline" onClick={() => openReceipt(e.id, r.id).catch((err) => toast({ title: err.message, variant: "destructive" }))}>#{i + 1}</button>) : <span className="text-amber-700">None</span>}</td>
+                  <td className="font-mono">{e.reference}</td>
+                  <td>{e.department}</td>
+                  <td>
+                    <div className="font-bold">{e.title}</div>
+                    <div className="text-[11px] text-muted-foreground">{[e.supplier, dateText(e.incurredOn), e.claimant].filter(Boolean).join(" · ")}</div>
+                    {e.reviewNote && <div className="text-[11px] text-muted-foreground">Note: {e.reviewNote}</div>}
+                  </td>
+                  <td className="font-bold">{naira(e.amountKobo)}</td>
+                  <td>{words(e.category)}</td>
+                  <td><Status value={e.status} /></td>
                   <td className="space-x-2 whitespace-nowrap text-right">
+                    {e.receipts.length ? e.receipts.map((r, i) => <button key={r.id} className="text-primary underline" onClick={() => openReceipt(e.id, r.id).catch((err) => toast({ title: err.message, variant: "destructive" }))}>Receipt {e.receipts.length > 1 ? i + 1 : ""}</button>) : <span className="text-amber-600">No receipt</span>}
                     {scope !== "mine" && e.status === "SUBMITTED" && <><Button size="sm" onClick={() => run(() => post(`/api/fitdesk/expenses/${e.id}/review`, { decision: "APPROVED" }), "Approved")}>Approve</Button><Button size="sm" variant="outline" onClick={() => setAsking({ id: e.id, decision: "REJECTED" })}>Reject</Button></>}
                     {scope !== "mine" && e.status === "APPROVED" && <Button size="sm" onClick={() => run(() => post(`/api/fitdesk/expenses/${e.id}/pay`, {}), "Marked as paid")}>Mark paid</Button>}
                     {scope === "mine" && e.status === "SUBMITTED" && <Button size="sm" variant="outline" onClick={() => run(() => post(`/api/fitdesk/expenses/${e.id}/cancel`, {}), "Withdrawn")}>Withdraw</Button>}
                   </td>
                 </tr>
               ))}
-            </Rows>
+            </DataTable>
             <Pages meta={meta} onPage={setPage} />
           </>
-        ) : <Empty title="No claims" />}
+        )}
       </Loaded>
-      <NewClaim open={creating} onClose={() => setCreating(false)} onDone={list.reload} />
+      <NewClaim open={creating} onClose={() => setCreating(false)} onDone={reload} />
       <Dialog open={!!asking} onOpenChange={(o) => !o && setAsking(null)}>
         <DialogContent>
           <DialogHeader><DialogTitle>Reject this claim</DialogTitle><DialogDescription>Say why, so the claimant knows what to fix.</DialogDescription></DialogHeader>

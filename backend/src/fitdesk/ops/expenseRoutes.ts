@@ -47,15 +47,16 @@ api.post(
     const file = body.receipt ? checkReceipt(body.receipt) : null;
     const { receipt: _r, incurredOn, ...rest } = body;
     void _r;
-    return prisma.$transaction(async (tx) => {
+    const saved = await prisma.$transaction(async (tx) => {
       const row = await tx.expenseClaim.create({
         data: { ...rest, incurredOn: asDate(incurredOn), reference: reference("EXP", 8), claimantId: user.id, ...(file && { receipts: { create: { fileName: file.fileName, mimeType: file.mimeType, size: file.size, data: file.data, uploadedBy: user.id } } }) },
         include,
       });
       await audit(tx, user, { action: "EXPENSE_SUBMITTED", entityType: "expense", entityId: row.id, detail: { amountKobo: row.amountKobo, category: row.category } });
       await notify(tx, await peopleWith(tx, ["finance_reviewer"]), { type: "EXPENSE_SUBMITTED", title: `New expense claim: ${row.title}`, body: row.reference, link: "/admin/operations?tab=expenses" }, user.id);
-      return (await shape([row]))[0];
+      return row;
     });
+    return (await shape([saved]))[0];
   },
 );
 
@@ -94,6 +95,21 @@ api.get(
   },
 );
 
+api.get("/expenses/summary", { summary: "Expense totals: everyone's for reviewers, otherwise my own" }, async ({ user }) => {
+  const { access } = await opsActor(user, ["expenses.create", "expenses.review", "departments.manage"]);
+  const all = can(access, "expenses.review") || can(access, "departments.manage");
+  const mineOnly = all ? {} : { claimantId: user.id };
+  const total = async (statuses: string[]) =>
+    (await prisma.expenseClaim.aggregate({ _sum: { amountKobo: true }, where: { ...mineOnly, status: { in: statuses } } }))._sum.amountKobo ?? 0;
+  const [settledKobo, pendingKobo, revenue] = await Promise.all([
+    total(["APPROVED", "PAID"]),
+    total(["SUBMITTED"]),
+    // Takings are part of the executive overview, so only those who may see that get them.
+    can(access, "dashboard.view") ? prisma.gymPayment.aggregate({ _sum: { amountKobo: true } }) : null,
+  ]);
+  return { scope: all ? "all" : "mine", settledKobo, pendingKobo, revenueKobo: revenue ? revenue._sum.amountKobo ?? 0 : null };
+});
+
 /** The claimant and finance/management may read a claim. Anyone else gets "not found". */
 async function readable(userId: string, user: Parameters<typeof accessOf>[0], claimantId: string) {
   if (claimantId === userId) return true;
@@ -121,7 +137,7 @@ api.post(
   async ({ user, params, body }) => {
     const { access } = await opsActor(user, ["expenses.review"]);
     if (body.decision === "REJECTED" && !body.note?.trim()) throw new HttpError(400, "Say why, so the claimant knows what to fix.");
-    return prisma.$transaction(async (tx) => {
+    const saved = await prisma.$transaction(async (tx) => {
       await lock(tx, "expense", params.id);
       const e = await tx.expenseClaim.findUnique({ where: { id: params.id }, include });
       if (!e) throw new HttpError(404, "Claim not found.");
@@ -131,8 +147,9 @@ api.post(
       const row = await tx.expenseClaim.update({ where: { id: e.id }, data: { status: body.decision, reviewedBy: user.id, reviewedAt: new Date(), reviewNote: body.note?.trim() || null }, include });
       await audit(tx, user, { action: `EXPENSE_${body.decision}`, entityType: "expense", entityId: e.id, detail: { amountKobo: e.amountKobo } });
       await notify(tx, [e.claimantId], { type: "EXPENSE_DECIDED", title: `Your expense claim was ${body.decision.toLowerCase()}: ${e.title}`, body: body.note?.trim(), link: "/admin/operations?tab=expenses" }, user.id);
-      return (await shape([row]))[0];
+      return row;
     });
+    return (await shape([saved]))[0];
   },
 );
 
@@ -141,7 +158,7 @@ api.post(
   { summary: "Record that an approved claim was paid out. Never your own", body: z.object({ paymentRef: text(80).optional() }) },
   async ({ user, params, body }) => {
     const { access } = await opsActor(user, ["expenses.review"]);
-    return prisma.$transaction(async (tx) => {
+    const saved = await prisma.$transaction(async (tx) => {
       await lock(tx, "expense", params.id);
       const e = await tx.expenseClaim.findUnique({ where: { id: params.id }, include });
       if (!e) throw new HttpError(404, "Claim not found.");
@@ -151,8 +168,9 @@ api.post(
       const row = await tx.expenseClaim.update({ where: { id: e.id }, data: { status: "PAID", paidBy: user.id, paidAt: new Date(), paymentRef: body.paymentRef?.trim() || null }, include });
       await audit(tx, user, { action: "EXPENSE_PAID", entityType: "expense", entityId: e.id, detail: { amountKobo: e.amountKobo, paymentRef: body.paymentRef ?? null } });
       await notify(tx, [e.claimantId], { type: "EXPENSE_PAID", title: `Your expense claim was paid: ${e.title}`, link: "/admin/operations?tab=expenses" }, user.id);
-      return (await shape([row]))[0];
+      return row;
     });
+    return (await shape([saved]))[0];
   },
 );
 

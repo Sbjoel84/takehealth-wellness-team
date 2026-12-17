@@ -60,6 +60,7 @@ GET /api/fitdesk/departments
 GET /api/fitdesk/departments/{id}/members
 GET /api/fitdesk/exercises
 GET /api/fitdesk/expenses
+GET /api/fitdesk/expenses/summary
 GET /api/fitdesk/expenses/{id}
 GET /api/fitdesk/expenses/{id}/receipts/{receiptId}
 GET /api/fitdesk/gate
