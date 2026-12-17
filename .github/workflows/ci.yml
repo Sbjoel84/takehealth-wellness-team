@@ -49,8 +49,12 @@ jobs:
       - name: Backup and restore drill
         run: |
           # Use the tools that match the database. Newer ones write settings version 16 refuses.
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16 > /dev/null
-          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          mkdir -p "$RUNNER_TEMP/bin"
+          for tool in pg_dump pg_restore psql; do
+            printf '#!/bin/sh\nexec docker run --rm -i --network host -v /tmp:/tmp -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE postgres:16-alpine %s "$@"\n' "$tool" > "$RUNNER_TEMP/bin/$tool"
+            chmod +x "$RUNNER_TEMP/bin/$tool"
+          done
+          export PATH="$RUNNER_TEMP/bin:$PATH"
           drill() {
             pg_dump --version &&
             PGPASSWORD=test createdb -h localhost -U postgres takehealth_restore &&
