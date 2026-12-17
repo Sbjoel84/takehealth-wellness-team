@@ -43,7 +43,7 @@ To undo a release, use **Rollback** on the earlier deploy in Render and in Verce
 
 4. Keep `BACKUP_PASSPHRASE`, `BETTER_AUTH_SECRET`, `FITDESK_DATA_KEY` and `FITDESK_SIGNING_KEY` in a password manager. A restored database is unreadable in places without them.
 
-Both scripts need the PostgreSQL client tools, version 16 or the same as your database. Uploaded files are stored in the database, so one backup covers them.
+Both scripts need the PostgreSQL client tools, the same major version as your database. Uploaded files are stored in the database, so one backup covers them.
 
 | Drill date | Backup used | Time taken | Who |
 |---|---|---|---|
