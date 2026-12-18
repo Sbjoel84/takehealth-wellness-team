@@ -74,7 +74,7 @@ const view = (m: Prisma.MembershipGetPayload<{ include: { cycles: { include: { p
   patientId: m.patientId,
   cycles: m.cycles.map((c) => ({
     id: c.id, planName: c.planName, durationDays: c.durationDays, priceKobo: c.priceKobo, discountKobo: c.discountKobo,
-    dueKobo: c.dueKobo, paidKobo: c.paidKobo, status: c.status, startsAt: c.startsAt, endsAt: c.endsAt, createdAt: c.createdAt,
+    dueKobo: c.dueKobo, paidKobo: c.paidKobo, startWeightKg: c.startWeightKg, endWeightKg: c.endWeightKg, status: c.status, startsAt: c.startsAt, endsAt: c.endsAt, createdAt: c.createdAt,
     payments: c.payments.map((p) => ({ id: p.id, amountKobo: p.amountKobo, method: p.method, reference: p.reference, createdAt: p.createdAt })),
   })),
 });
@@ -142,6 +142,22 @@ api.post(
     });
     const m = await prisma.membership.findUniqueOrThrow({ where: { id: result.membershipId }, include: full });
     return { replayed: result.replayed, ...view(m) };
+  },
+);
+
+const bodyWeight = z.number().min(20).max(400).nullable().optional();
+api.put(
+  "/membership-cycles/:id/weights",
+  { summary: "Record the member's weight at the start and end of a membership period", body: z.object({ startWeightKg: bodyWeight, endWeightKg: bodyWeight }) },
+  async ({ user, params, body }) => {
+    await need(user, "membership.manage");
+    return prisma.$transaction(async (tx) => {
+      const cycle = await tx.membershipCycle.findUnique({ where: { id: params.id }, include: { membership: { select: { patientId: true } } } });
+      if (!cycle) throw new HttpError(404, "Membership period not found.");
+      await tx.membershipCycle.update({ where: { id: cycle.id }, data: body });
+      await audit(tx, user, { action: "MEMBERSHIP_WEIGHT_RECORDED", entityType: "patient", entityId: cycle.membership.patientId });
+      return { success: true };
+    });
   },
 );
 

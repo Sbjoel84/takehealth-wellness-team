@@ -8,7 +8,8 @@ import { useAction } from "@/hooks/useLoad";
 import { useStaffAccess } from "@/hooks/useStaffAccess";
 import { post } from "@/services/ecosystem";
 
-const Announcements = () => {
+/** Write a circular and see the ones already out. */
+export function Circulars() {
   const { isAdmin } = useAuth();
   const { pages } = useStaffAccess();
   const can = isAdmin || pages.includes("announcements.publish");
@@ -16,8 +17,7 @@ const Announcements = () => {
   const [version, setVersion] = useState(0);
   const { busy, run } = useAction();
   return (
-    <div className="space-y-6 p-6 lg:p-8">
-      <Title title="Official announcements" subtitle="Circulars to staff and members." />
+    <div className="space-y-6">
       {can && (
         <Card className="max-w-2xl"><CardContent className="space-y-4 p-4">
           <Text label="Subject" value={f.title} onChange={(title) => setF({ ...f, title })} />
@@ -35,5 +35,12 @@ const Announcements = () => {
     </div>
   );
 };
+
+const Announcements = () => (
+  <div className="space-y-6 p-6 lg:p-8">
+    <Title title="Official announcements" subtitle="Circulars to staff and members." />
+    <Circulars />
+  </div>
+);
 
 export default Announcements;

@@ -63,6 +63,7 @@ GET /api/fitdesk/expenses
 GET /api/fitdesk/expenses/summary
 GET /api/fitdesk/expenses/{id}
 GET /api/fitdesk/expenses/{id}/receipts/{receiptId}
+GET /api/fitdesk/front-desk
 GET /api/fitdesk/gate
 GET /api/fitdesk/holidays
 GET /api/fitdesk/inventory
@@ -98,6 +99,7 @@ GET /api/fitdesk/members/{patientId}/wellness
 GET /api/fitdesk/memberships
 GET /api/fitdesk/memberships/expiring
 GET /api/fitdesk/notifications
+GET /api/fitdesk/ops/overview
 GET /api/fitdesk/ops/reports
 GET /api/fitdesk/organisation
 GET /api/fitdesk/plans
@@ -210,6 +212,7 @@ POST /api/fitdesk/deliverables/{id}/progress
 POST /api/fitdesk/deliverables/{id}/status
 POST /api/fitdesk/department-reports
 POST /api/fitdesk/department-reports/{id}/review
+POST /api/fitdesk/departments
 POST /api/fitdesk/exercises
 POST /api/fitdesk/expenses
 POST /api/fitdesk/expenses/{id}/cancel
@@ -281,6 +284,7 @@ PUT /api/fitdesk/departments/{id}/members/{userId}
 PUT /api/fitdesk/holidays/{day}
 PUT /api/fitdesk/members/{patientId}/credentials
 PUT /api/fitdesk/members/{patientId}/profile
+PUT /api/fitdesk/membership-cycles/{id}/weights
 PUT /api/fitdesk/organisation
 PUT /api/fitdesk/staff/{userId}
 PUT /api/fitdesk/trainers/{userId}/profile

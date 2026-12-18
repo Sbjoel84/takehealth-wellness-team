@@ -5,26 +5,14 @@ import { audit } from "../lib/audit.js";
 import { createAccount, hashPassword, MAX_PASSWORD } from "../lib/accounts.js";
 import { apiGroup, day, filled, HttpError, meta, paging, skipTake, type Actor } from "../lib/http.js";
 import { findByCode, punch, spendPass, type Method } from "./attendance.js";
-import { gateToken, hashPin, newCode, newPin, passToken, verifyGateToken, type Subject } from "./credentials.js";
+import { gateToken, newCode, passToken, verifyGateToken, type Subject } from "./credentials.js";
+import { freshPin } from "./pins.js";
 import { lagosDayRange, lagosParts } from "./lateness.js";
 import { accessOf, need } from "./access.js";
 import { can, DEFAULT_PAGES, isPage, isRole, PAGES, ROLES } from "./permissions.js";
 
 const api = apiGroup("/api/fitdesk", "FitDesk", "user");
 
-/** A PIN nobody else holds. The gate finds people by PIN, so two people cannot share one. */
-async function freshPin() {
-  for (let i = 0; i < 50; i++) {
-    const pin = newPin();
-    const hash = hashPin(pin);
-    const [a, b] = await Promise.all([
-      prisma.patient.findUnique({ where: { pinHash: hash }, select: { id: true } }),
-      prisma.fitdeskAssignment.findUnique({ where: { pinHash: hash }, select: { id: true } }),
-    ]);
-    if (!a && !b) return { pin, hash };
-  }
-  throw new HttpError(503, "No free PINs are left. Use member numbers and staff codes instead.");
-}
 
 api.get("/me", { summary: "My FitDesk role, pages and codes" }, async ({ user }) => {
   const { assignment, patientId, access } = await accessOf(user);
@@ -224,9 +212,15 @@ api.put(
         entityId: target.id,
         detail: { role: row.role, pages: row.pages, active: row.active, pinReset: !!fresh, before: existing ? { role: existing.role, pages: existing.pages, active: existing.active } : null },
       });
-      return tx.fitdeskAssignment.findUniqueOrThrow({ where: { userId: target.id } });
+      // Someone who can no longer train must not stay anyone's trainer. The history is kept.
+      let released = 0;
+      if (!row.active || row.role !== "trainer") {
+        ({ count: released } = await tx.trainerAssignment.updateMany({ where: { trainerUserId: target.id, endedAt: null }, data: { endedAt: new Date() } }));
+        if (released) await audit(tx, user, { action: "TRAINER_CLIENTS_RELEASED", entityType: "user", entityId: target.id, detail: { clients: released } });
+      }
+      return { ...(await tx.fitdeskAssignment.findUniqueOrThrow({ where: { userId: target.id } })), released };
     });
-    return { role: saved.role, pages: saved.pages, active: saved.active, shiftStart: saved.shiftStart, staffCode: saved.staffCode, ...(fresh && { pin: fresh.pin }) };
+    return { releasedClients: saved.released, role: saved.role, pages: saved.pages, active: saved.active, shiftStart: saved.shiftStart, staffCode: saved.staffCode, ...(fresh && { pin: fresh.pin }) };
   },
 );
 

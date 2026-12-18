@@ -4,11 +4,11 @@ import { Empty, ErrorNote, Loaded, Rows, Title } from "@/components/ecosystem/co
 import { Card, CardContent } from "@/components/ui/card";
 import { useLoad } from "@/hooks/useLoad";
 import { dateText, errorText, timeText } from "@/services/ecosystem";
-import { fitdeskApi } from "@/services/fitdesk";
+import { fitdeskApi, type FitdeskMe } from "@/services/fitdesk";
 
 interface Shifts { staffCode: string | null; shiftStart: string; data: { id: string; checkInAt: string; checkOutAt: string | null; lateMinutes: number | null; autoClosed: boolean }[] }
 
-const MyPass = () => {
+const Pass = () => {
   const shifts = useLoad<Shifts>("/api/fitdesk/me/shifts");
   const [src, setSrc] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +39,18 @@ const MyPass = () => {
         ) : <Empty title="No clock-ins yet" />}
       </Loaded>
     </div>
+  );
+};
+
+/** An account without a staff record, such as a website admin, has no pass or shifts to show. */
+const MyPass = () => {
+  const me = useLoad<FitdeskMe>("/api/fitdesk/me");
+  return (
+    <Loaded state={me}>
+      {({ staffCode }) => staffCode ? <Pass /> : (
+        <div className="p-6 lg:p-8"><Empty title="This account has no staff record">Give it a role under Settings to get a staff code, a pass and a shift log.</Empty></div>
+      )}
+    </Loaded>
   );
 };
 

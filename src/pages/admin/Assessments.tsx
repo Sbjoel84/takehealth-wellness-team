@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { clientFrom } from "@/lib/pickedClient";
 import { CheckCircle2, Circle } from "lucide-react";
 import { ClientPicker, type PickedClient } from "@/components/admin/ClientPicker";
 import { Choice, Empty, ErrorNote, Loaded, Note, Rows, Text, Tick, Title } from "@/components/ecosystem/common";
@@ -81,6 +83,10 @@ function Editor({ detail, questions, onClose, onChanged }: { detail: Detail; que
       <div className="space-y-4">
         <h2 className="font-serif text-xl font-bold">{spec.title}</h2>
         {spec.hint && <Note>{spec.hint}</Note>}
+        {spec.name === "vitals" && <Note>{[
+          Number(current.heightCm) && Number(current.weightKg) ? `BMI ${(Number(current.weightKg) / (Number(current.heightCm) / 100) ** 2).toFixed(1)}` : null,
+          Number(current.waistCm) && Number(current.hipCm) ? `Waist-to-hip ratio ${(Number(current.waistCm) / Number(current.hipCm)).toFixed(2)}` : null,
+        ].filter(Boolean).join(" · ") || "BMI and waist-to-hip ratio are worked out as you type."}</Note>}
         {detail.parqFlagged && spec.name === "parq" && <ErrorNote>A "yes" answer: advise the client to see a doctor before testing, and record it in the risk notes.</ErrorNote>}
         {spec.name === "parq" ? (
           <div className="space-y-3">
@@ -134,7 +140,8 @@ function Open({ id, onClose, onChanged }: { id: string; onClose: () => void; onC
 
 const Assessments = () => {
   const { toast } = useToast();
-  const [member, setMember] = useState<PickedClient | null>(null);
+  const [params] = useSearchParams();
+  const [member, setMember] = useState<PickedClient | null>(() => clientFrom(params));
   const [openId, setOpenId] = useState<string | null>(null);
   const history = useLoad<{ data: Row[]; meta: Meta }>(member ? `/api/fitdesk/members/${member.id}/assessments?limit=50` : null);
   useEffect(() => setOpenId(null), [member]);

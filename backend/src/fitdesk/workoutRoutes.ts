@@ -98,7 +98,7 @@ api.patch(
       await lock(tx, "program", params.id);
       const p = await tx.workoutProgram.findUnique({ where: { id: params.id } });
       if (!p) throw new HttpError(404, "Program not found.");
-      await reach(user, access, p.patientId);
+      await reach(user, access, p.patientId, tx);
       if (body.endsOn && body.endsOn < asDay(p.startsOn)) throw new HttpError(400, "The program cannot end before it starts.");
       const { endsOn, ...rest } = body;
       const row = await tx.workoutProgram.update({ where: { id: p.id }, data: { ...rest, ...(endsOn && { endsOn: asDate(endsOn) }) }, include: programInclude });

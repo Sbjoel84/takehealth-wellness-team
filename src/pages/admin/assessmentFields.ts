@@ -19,6 +19,8 @@ export const SECTION_SPECS: SectionSpec[] = [
   { name: "session", title: "1. Client and session details", fields: [
     { key: "sessionDate", label: "Session date", type: "date" },
     { key: "sessionType", label: "Type", type: "select", options: [["INITIAL", "Initial"], ["REVIEW", "Review"], ["PROGRESS", "Progress check"]] },
+    { key: "nin", label: "National Identification Number (NIN, 11 digits)", type: "text" },
+    { key: "maritalStatus", label: "Marital status", type: "select", options: [["SINGLE", "Single"], ["MARRIED", "Married"], ["DIVORCED", "Divorced"], ["WIDOWED", "Widowed"], ["OTHER", "Other"]] },
     { key: "notes", label: "Notes", type: "long" },
   ] },
   { name: "parq", title: "2. PAR-Q medical readiness", hint: "A screening aid. It does not clear anyone to exercise.", fields: [] },
@@ -34,6 +36,7 @@ export const SECTION_SPECS: SectionSpec[] = [
     { key: "restingHr", label: "Resting heart rate", type: "number", unit: "bpm" },
     { key: "bpSystolic", label: "Blood pressure (top)", type: "number", unit: "mmHg" }, { key: "bpDiastolic", label: "Blood pressure (bottom)", type: "number", unit: "mmHg" },
     { key: "waistCm", label: "Waist", type: "number", unit: "cm" }, { key: "hipCm", label: "Hip", type: "number", unit: "cm" },
+    { key: "spo2Percent", label: "Oxygen saturation (SpO₂)", type: "number", unit: "%" }, { key: "temperatureC", label: "Temperature", type: "number", unit: "°C" },
   ] },
   { name: "composition", title: "5. Body composition", hint: "Only enter what was actually measured.", fields: [
     { key: "bodyFatPercent", label: "Body fat", type: "number", unit: "%" }, { key: "muscleMassKg", label: "Muscle mass", type: "number", unit: "kg" },
@@ -59,7 +62,7 @@ export const SECTION_SPECS: SectionSpec[] = [
     { key: "notes", label: "Notes", type: "long" },
   ] },
   { name: "cardio", title: "9. Cardiovascular endurance", fields: [
-    { key: "test", label: "Test used", type: "select", options: [["STEP_TEST", "Step test"], ["TWELVE_MIN_RUN", "12-minute run"], ["ONE_POINT_FIVE_MILE", "1.5 mile run"], ["SIX_MIN_WALK", "6-minute walk"], ["OTHER", "Other"]] },
+    { key: "test", label: "Test used", type: "select", options: [["STEP_TEST", "3-minute step test"], ["ROCKPORT_WALK", "Rockport walk test"], ["SIX_MIN_WALK", "6-minute walk"], ["TWELVE_MIN_RUN", "Cooper 12-minute run"], ["ONE_POINT_FIVE_MILE", "1.5 mile run"], ["SUBMAX", "Submaximal test"], ["OTHER", "Other"]] },
     { key: "result", label: "Result", type: "number" }, { key: "unit", label: "Unit of result", type: "text" },
     { key: "recoveryHr", label: "Heart rate after 1 minute", type: "number", unit: "bpm" }, { key: "notes", label: "Notes", type: "long" },
   ] },
@@ -72,6 +75,7 @@ export const SECTION_SPECS: SectionSpec[] = [
     { key: "summary", label: "Assessment summary", type: "long" },
     { key: "riskNotes", label: "Risk notes", type: "long", hint: "Needed when the PAR-Q has a yes: record that the client was advised to see a doctor." },
     { key: "recommendations", label: "Recommendations", type: "long" },
+    { key: "retestDate", label: "Retest date", type: "date" },
   ] },
   { name: "consent", title: "12. Consent and signatures", hint: "The time of signing is recorded by the server.", fields: [
     { key: "consentGiven", label: "The client understands the tests, agrees to take part and agrees to TakeHealth storing these results", type: "bool" },

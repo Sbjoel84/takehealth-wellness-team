@@ -21,8 +21,8 @@ export async function need(user: Actor, page: Page) {
  * A trainer reaches only the members assigned to them. Managers (trainers.manage) reach everyone.
  * Call it after `need`, with the access that returned.
  */
-export async function reach(user: Actor, access: Access, patientId: string) {
+export async function reach(user: Actor, access: Access, patientId: string, db: Pick<typeof prisma, "trainerAssignment"> = prisma) {
   if (can(access, "trainers.manage")) return;
-  const mine = await prisma.trainerAssignment.findFirst({ where: { trainerUserId: user.id, patientId, endedAt: null }, select: { id: true } });
+  const mine = await db.trainerAssignment.findFirst({ where: { trainerUserId: user.id, patientId, endedAt: null }, select: { id: true } });
   if (!mine) throw new HttpError(403, "This member is not assigned to you.", "NOT_YOUR_CLIENT");
 }

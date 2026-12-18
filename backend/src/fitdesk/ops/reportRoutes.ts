@@ -3,8 +3,8 @@ import { prisma } from "../../db.js";
 import { apiGroup, day } from "../../lib/http.js";
 import { lagosParts } from "../lateness.js";
 import { addDay, weekdayOf } from "../schedule.js";
-import { asDay, opsActor } from "./common.js";
-import { isOverdue } from "./rules.js";
+import { asDate, asDay, opsActor } from "./common.js";
+import { AWAITING_DECISION, OPEN_STATUSES, isOverdue } from "./rules.js";
 
 const api = apiGroup("/api/fitdesk", "FitDesk: reports", "user");
 const startOf = (d: string) => new Date(`${d}T00:00:00+01:00`);
@@ -27,7 +27,7 @@ export async function departmentFigures(from: string, to: string) {
   const today = lagosParts(new Date()).day;
   const [depts, requests, deliverables, expenses] = await Promise.all([
     prisma.department.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    prisma.opsRequest.findMany({ where: { OR: [{ createdAt: { gte: start, lt: end } }, { decidedAt: { gte: start, lt: end } }, { status: { in: ["SUBMITTED", "NEEDS_INFO", "APPROVED", "IN_PROGRESS"] } }] }, select: { departmentId: true, status: true, createdAt: true, decidedAt: true, updatedAt: true } }),
+    prisma.opsRequest.findMany({ where: { status: { not: "DRAFT" }, OR: [{ createdAt: { gte: start, lt: end } }, { decidedAt: { gte: start, lt: end } }, { status: { in: OPEN_STATUSES } }] }, select: { departmentId: true, status: true, createdAt: true, decidedAt: true, updatedAt: true } }),
     prisma.deliverable.findMany({ select: { departmentId: true, status: true, dueOn: true, completedAt: true } }),
     prisma.expenseClaim.findMany({ where: { OR: [{ createdAt: { gte: start, lt: end } }, { reviewedAt: { gte: start, lt: end } }, { paidAt: { gte: start, lt: end } }] }, select: { departmentId: true, amountKobo: true, status: true, createdAt: true, reviewedAt: true, paidAt: true } }),
   ]);
@@ -45,7 +45,7 @@ export async function departmentFigures(from: string, to: string) {
         approved: decided.filter((r) => r.status !== "REJECTED" && r.status !== "CANCELLED").length,
         rejected: decided.filter((r) => r.status === "REJECTED").length,
         completed: rq.filter((r) => r.status === "COMPLETED" && within(r.updatedAt)).length,
-        openNow: rq.filter((r) => ["SUBMITTED", "NEEDS_INFO", "APPROVED", "IN_PROGRESS"].includes(r.status)).length,
+        openNow: rq.filter((r) => (OPEN_STATUSES as string[]).includes(r.status)).length,
         averageDecisionHours: hours.length ? Math.round((hours.reduce((a, b) => a + b, 0) / hours.length) * 10) / 10 : null,
       },
       deliverables: {
@@ -91,5 +91,36 @@ api.get(
     };
   },
 );
+
+api.get("/ops/overview", { summary: "What is open across the departments right now, and what needs attention" }, async ({ user }) => {
+  await opsActor(user, ["reports.view", "departments.manage"]);
+  const today = lagosParts(new Date()).day;
+  const soon = asDate(addDay(today, 3));
+  const due = { status: { not: "DONE" }, dueOn: { not: null, lte: soon } };
+  const [open, perDepartment, approvals, claims, dueCount, reportsDue, stock, request, deliverable, item] = await Promise.all([
+    prisma.opsRequest.count({ where: { status: { in: OPEN_STATUSES } } }),
+    prisma.opsRequest.groupBy({ by: ["departmentId"], where: { status: { in: OPEN_STATUSES } }, _count: true }),
+    prisma.opsRequest.count({ where: { status: { in: AWAITING_DECISION } } }),
+    prisma.expenseClaim.count({ where: { status: "SUBMITTED" } }),
+    prisma.deliverable.count({ where: due }),
+    prisma.deptReport.count({ where: { status: "SUBMITTED" } }),
+    stockFigures(today, today),
+    prisma.opsRequest.findFirst({ where: { status: { in: AWAITING_DECISION } }, orderBy: { createdAt: "asc" }, include: { department: true } }),
+    prisma.deliverable.findFirst({ where: due, orderBy: { dueOn: "asc" }, include: { department: true } }),
+    prisma.$queryRaw<{ name: string; sku: string; unit: string; onHand: number; reorderLevel: number }[]>`
+      SELECT name, sku, unit, "onHand", "reorderLevel" FROM "inventory_item" WHERE active AND "reorderLevel" > 0 AND "onHand" <= "reorderLevel" ORDER BY "onHand" LIMIT 1`,
+  ]);
+  const escalations = [
+    request && { kind: "REQUEST", badge: "Awaiting approval", label: request.reference, title: `${request.department.name}: ${request.title}`, detail: `${request.priority.toLowerCase()} priority` },
+    deliverable && { kind: "DELIVERABLE", badge: deliverable.dueOn!.toISOString().slice(0, 10) < today ? "Overdue" : "Due soon", label: `Due ${deliverable.dueOn!.toISOString().slice(0, 10)}`, title: deliverable.title, detail: `${deliverable.department.name}, ${deliverable.progress}% done` },
+    item[0] && { kind: "STOCK", badge: "Low stock", label: item[0].sku, title: item[0].name, detail: `Only ${item[0].onHand} ${item[0].unit} left (reorder at ${item[0].reorderLevel})` },
+  ].filter((x) => !!x);
+  return {
+    openRequests: open, pendingApprovals: approvals + claims, expensesAwaiting: claims, deliverablesDue: dueCount,
+    lowStock: stock.lowStockItemsNow, reportsDue,
+    requestsByDepartment: Object.fromEntries(perDepartment.map((d) => [d.departmentId, d._count])),
+    escalations,
+  };
+});
 
 export default api.router;

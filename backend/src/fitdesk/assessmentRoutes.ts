@@ -54,7 +54,7 @@ api.put(
       await lock(tx, "assessment", params.id);
       const row = await tx.fitnessAssessment.findUnique({ where: { id: params.id } });
       if (!row) throw new HttpError(404, "Assessment not found.");
-      await reach(user, access, row.patientId);
+      await reach(user, access, row.patientId, tx);
       if (row.status !== "DRAFT") throw new HttpError(409, "A completed assessment cannot be changed. Start a new one.", "COMPLETED");
       const data = dataOf(row);
       data[section] = parsed.data;
@@ -79,7 +79,7 @@ api.post("/assessments/:id/complete", { summary: "Sign off an assessment. After 
     await lock(tx, "assessment", params.id);
     const row = await tx.fitnessAssessment.findUnique({ where: { id: params.id } });
     if (!row) throw new HttpError(404, "Assessment not found.");
-    await reach(user, access, row.patientId);
+    await reach(user, access, row.patientId, tx);
     if (row.status !== "DRAFT") throw new HttpError(409, "This assessment is already completed.", "COMPLETED");
     const data = dataOf(row);
     const problems = problemsBeforeCompleting(data);

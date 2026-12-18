@@ -24,8 +24,17 @@ export async function peopleWith(db: Db, roles: string[], opts: { admins?: boole
   return [...assigned.map((a) => a.userId), ...admins.map((u) => u.id)];
 }
 
-/** The lead(s) of a department. */
+/** Of these people, the ones whose FitDesk account is still active. */
+export async function activeStaff(db: Db, userIds: string[]) {
+  if (!userIds.length) return new Set<string>();
+  const rows = await db.fitdeskAssignment.findMany({ where: { active: true, userId: { in: userIds } }, select: { userId: true } });
+  return new Set(rows.map((r) => r.userId));
+}
+
+/** The lead(s) of a department. Someone who has been deactivated no longer leads it. */
 export async function leadsOf(db: Db, departmentId: string) {
-  return (await db.departmentMember.findMany({ where: { departmentId, isLead: true }, select: { userId: true } })).map((m) => m.userId);
+  const ids = (await db.departmentMember.findMany({ where: { departmentId, isLead: true }, select: { userId: true } })).map((m) => m.userId);
+  const active = await activeStaff(db, ids);
+  return ids.filter((id) => active.has(id));
 }
 

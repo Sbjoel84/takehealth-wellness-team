@@ -1,10 +1,15 @@
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
+import { createAccount, hashPassword } from "../lib/accounts.js";
 import { apiGroup, day, filled, HttpError, text } from "../lib/http.js";
 import { accessOf, need, reach } from "./access.js";
 import { achievements, currentStreak, lagosStamp } from "./insights.js";
-import { effectiveStatus, remainingDays } from "./membership.js";
+import { newCode } from "./credentials.js";
+import { lagosDayRange } from "./lateness.js";
+import { addDays, effectiveStatus, remainingDays } from "./membership.js";
+import { freshPin } from "./pins.js";
 import { can, type Access } from "./permissions.js";
 
 const api = apiGroup("/api/fitdesk", "FitDesk: members", "user");
@@ -50,11 +55,12 @@ api.get("/members/search", { summary: "Find a member by name, email, phone or me
 api.post(
   "/members",
   {
-    summary: "Register a walk-in member at the desk", status: 201,
+    summary: "Register a walk-in member at the desk, with their member number, PIN and optional portal sign-in", status: 201,
     body: z.object({
       firstName: filled(60), lastName: filled(60), phone: filled(30), email: z.string().trim().toLowerCase().email().optional(),
       gender: z.enum(["MALE", "FEMALE", "OTHER", "NOT_SPECIFIED"]).default("NOT_SPECIFIED"), dateOfBirth: day.optional(), address: text(300).optional(),
       emergencyContactName: text(120).optional(), emergencyContactPhone: text(30).optional(),
+      portalLogin: z.boolean().default(false),
     }),
   },
   async ({ user, body }) => {
@@ -62,14 +68,51 @@ api.post(
     // One person, one record: stop a second record for the same phone or email.
     const twin = await prisma.patient.findFirst({ where: { OR: [{ phone: body.phone }, ...(body.email ? [{ email: { equals: body.email, mode: "insensitive" as const } }] : [])] }, select: { id: true, firstName: true, lastName: true } });
     if (twin) throw new HttpError(409, `${twin.firstName} ${twin.lastName} already has this phone or email. Use that record.`, "MEMBER_EXISTS", { patientId: twin.id });
-    const { dateOfBirth, ...rest } = body;
-    return prisma.$transaction(async (tx) => {
-      const p = await tx.patient.create({ data: { ...rest, ...(dateOfBirth && { dateOfBirth: asDate(dateOfBirth) }) } });
-      await audit(tx, user, { action: "MEMBER_REGISTERED", entityType: "patient", entityId: p.id });
-      return { id: p.id, name: `${p.firstName} ${p.lastName}` };
+    const { dateOfBirth, portalLogin, ...rest } = body;
+    if (portalLogin && !body.email) throw new HttpError(400, "A portal sign-in needs the member's email address.");
+    const pin = await freshPin();
+    const memberNumber = newCode("THM");
+    const p = await prisma.$transaction(async (tx) => {
+      const row = await tx.patient.create({ data: { ...rest, memberNumber, pinHash: pin.hash, ...(dateOfBirth && { dateOfBirth: asDate(dateOfBirth) }) } });
+      await audit(tx, user, { action: "MEMBER_REGISTERED", entityType: "patient", entityId: row.id });
+      return row;
     });
+    const made = { id: p.id, name: `${p.firstName} ${p.lastName}`, memberNumber, pin: pin.pin };
+    if (!portalLogin) return made;
+    // An email that already signs in is left alone: the desk must not attach health records to
+    // somebody else's account on the strength of a typed address.
+    if (await prisma.user.findFirst({ where: { email: { equals: body.email, mode: "insensitive" } }, select: { id: true } })) {
+      return { ...made, portalNote: "This email already has an account, so no new sign-in was made. Check it is theirs, then link it from their record." };
+    }
+    const temporaryPassword = randomBytes(9).toString("base64url");
+    const account = await createAccount({ name: made.name, email: body.email!, passwordHash: await hashPassword(temporaryPassword) });
+    await prisma.$transaction(async (tx) => {
+      await tx.patient.update({ where: { id: p.id }, data: { userId: account.id } });
+      await audit(tx, user, { action: "MEMBER_PORTAL_CREATED", entityType: "patient", entityId: p.id });
+    });
+    return { ...made, portal: { email: body.email!, temporaryPassword } };
   },
 );
+
+api.get("/front-desk", { summary: "Front desk: today's arrivals, who is inside, and memberships ending within three days" }, async ({ user }) => {
+  await need(user, "members.manage");
+  const now = new Date();
+  const { start, end } = lagosDayRange(lagosStamp(now));
+  const running = { status: "ACTIVE" as const, expiresAt: { gt: now } };
+  const [checkInsToday, inside, activeMembers, expiring] = await Promise.all([
+    prisma.attendance.count({ where: { kind: "MEMBER", checkInAt: { gte: start, lt: end } } }),
+    prisma.attendance.count({ where: { kind: "MEMBER", checkOutAt: null, autoClosed: false, checkInAt: { gt: addDays(now, -0.67) } } }),
+    prisma.membership.count({ where: running }),
+    prisma.membership.findMany({
+      where: { status: "ACTIVE", expiresAt: { gt: now, lte: addDays(now, 3) } }, orderBy: { expiresAt: "asc" }, take: 50,
+      include: { patient: { select: { firstName: true, lastName: true, phone: true } } },
+    }),
+  ]);
+  return {
+    checkInsToday, inside, activeMembers,
+    expiringSoon: expiring.map((m) => ({ patientId: m.patientId, name: `${m.patient.firstName} ${m.patient.lastName}`.trim(), phone: m.patient.phone, remainingDays: remainingDays(m, now) })),
+  };
+});
 
 const profileBody = z.object({
   heightCm: z.number().min(50).max(260).nullable().optional(), targetWeightKg: z.number().min(20).max(400).nullable().optional(),
@@ -86,11 +129,12 @@ async function visitDays(patientId: string) {
 }
 
 async function progressOf(patientId: string) {
-  const [days, checkins, entries, fit] = await Promise.all([
+  const [days, checkins, entries, fit, lifts] = await Promise.all([
     visitDays(patientId),
     prisma.progressCheckin.findMany({ where: { patientId, weightKg: { not: null } }, select: { checkedOn: true, weightKg: true } }),
     prisma.wellnessEntry.findMany({ where: { patientId, weightKg: { not: null } }, select: { day: true, weightKg: true } }),
     prisma.memberFitnessProfile.findUnique({ where: { patientId } }),
+    prisma.exerciseCompletion.findMany({ where: { patientId, weightKg: { not: null } }, orderBy: { completedOn: "asc" }, take: 5000, select: { weightKg: true, programExercise: { select: { exerciseId: true } } } }),
   ]);
   const weights = [...checkins.map((c) => ({ at: c.checkedOn, kg: c.weightKg! })), ...entries.map((e) => ({ at: e.day, kg: e.weightKg! }))]
     .sort((a, b) => a.at.getTime() - b.at.getTime()).map((w) => w.kg);
@@ -100,7 +144,7 @@ async function progressOf(patientId: string) {
     streakDays: currentStreak(days, today),
     daysVisited: new Set(days).size,
     daysThisMonth: new Set(days.filter((d) => d.startsWith(month))).size,
-    achievements: achievements({ visitDays: days, weights, targetWeightKg: fit?.targetWeightKg ?? null }),
+    achievements: achievements({ visitDays: days, weights, targetWeightKg: fit?.targetWeightKg ?? null, lifts: lifts.map((l) => ({ exercise: l.programExercise.exerciseId, kg: l.weightKg! })) }),
   };
 }
 
@@ -115,8 +159,10 @@ api.get("/members/:patientId/profile", { summary: "A member's gym profile, membe
   });
   if (!p) throw new HttpError(404, "Member not found.");
   const { membership, ...rest } = p;
+  const assigned = await prisma.trainerAssignment.findFirst({ where: { patientId: p.id, endedAt: null }, select: { trainer: { select: { name: true } } } });
   return {
     ...rest,
+    trainer: assigned?.trainer.name ?? null,
     fitness: await prisma.memberFitnessProfile.findUnique({ where: { patientId: p.id } }),
     membership: { status: effectiveStatus(membership, new Date()), expiresAt: membership?.expiresAt ?? null, remainingDays: remainingDays(membership, new Date()) },
     progress: await progressOf(p.id),

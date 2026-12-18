@@ -6,6 +6,7 @@ import { accessOf, need, reach } from "./access.js";
 import { lagosParts } from "./lateness.js";
 import { addDay, scheduledCount } from "./schedule.js";
 import { can } from "./permissions.js";
+import { remainingDays } from "./membership.js";
 
 const api = apiGroup("/api/fitdesk", "FitDesk: trainers", "user");
 
@@ -95,10 +96,32 @@ api.delete("/members/:patientId/trainer", { summary: "End a member's trainer ass
 const clientsOf = async (trainerUserId: string) => {
   const rows = await prisma.trainerAssignment.findMany({
     where: { trainerUserId, endedAt: null },
-    include: { patient: { select: { id: true, firstName: true, lastName: true, memberNumber: true, phone: true } } },
+    include: { patient: { select: { id: true, firstName: true, lastName: true, memberNumber: true, phone: true, membership: true } } },
     orderBy: { assignedAt: "desc" },
   });
-  return rows.map((r) => ({ patientId: r.patient.id, name: `${r.patient.firstName} ${r.patient.lastName}`.trim(), memberNumber: r.patient.memberNumber, phone: r.patient.phone, since: r.assignedAt }));
+  const ids = rows.map((r) => r.patient.id);
+  const now = new Date();
+  const to = lagosParts(now).day;
+  const from = addDay(to, -29);
+  const [visits, programs, done] = await Promise.all([
+    prisma.attendance.findMany({ where: { patientId: { in: ids }, checkInAt: { gte: new Date(`${from}T00:00:00+01:00`) } }, select: { patientId: true, checkInAt: true } }),
+    prisma.workoutProgram.findMany({ where: { patientId: { in: ids }, status: "ACTIVE" }, include: { items: { where: { active: true }, select: { id: true, dayOfWeek: true } } } }),
+    prisma.exerciseCompletion.findMany({ where: { patientId: { in: ids }, completedOn: { gte: new Date(`${from}T00:00:00Z`) } }, select: { patientId: true, programExerciseId: true } }),
+  ]);
+  return rows.map((r) => {
+    const id = r.patient.id;
+    const items = programs.filter((p) => p.patientId === id).flatMap((p) => p.items.map((i) => ({ id: i.id, dayOfWeek: i.dayOfWeek, programStart: p.startsOn.toISOString().slice(0, 10), programEnd: p.endsOn?.toISOString().slice(0, 10) ?? null })));
+    const active = new Set(items.map((i) => i.id));
+    const scheduled = scheduledCount(items, from, to);
+    const completed = done.filter((d) => d.patientId === id && active.has(d.programExerciseId)).length;
+    return {
+      patientId: id, name: `${r.patient.firstName} ${r.patient.lastName}`.trim(), memberNumber: r.patient.memberNumber, phone: r.patient.phone, since: r.assignedAt,
+      remainingDays: remainingDays(r.patient.membership, now),
+      // The last 30 days.
+      visitDays: new Set(visits.filter((v) => v.patientId === id).map((v) => lagosParts(v.checkInAt).day)).size,
+      completionPercent: scheduled ? Math.min(100, Math.round((completed / scheduled) * 100)) : null,
+    };
+  });
 };
 
 api.get("/trainers/me/clients", { summary: "The members assigned to me" }, async ({ user }) => {

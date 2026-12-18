@@ -1161,6 +1161,8 @@ model MembershipCycle {
   discountKobo   Int        @default(0)
   dueKobo        Int // price less discount
   paidKobo       Int        @default(0)
+  startWeightKg  Float?
+  endWeightKg    Float?
   status         String // AWAITING_PAYMENT | PAID | CANCELLED
   startsAt       DateTime? // set when it is fully paid
   endsAt         DateTime?
@@ -1395,6 +1397,10 @@ model AfitRecord {
   muscleMassKg    Float?
   leanBodyMassKg  Float?
   bodyWaterPercent Float?
+  fatMassKg             Float?
+  skeletalMuscleMassKg  Float?
+  skeletalMusclePercent Float?
+  bodyWaterKg           Float?
   boneMassKg      Float?
   visceralFat     Float?
   bmrKcal         Float?

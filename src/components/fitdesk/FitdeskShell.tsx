@@ -25,7 +25,7 @@ const MENU: Item[] = [
   ["Coach / Trainers", "/admin/trainers?tab=trainers", UserCheck],
   ["Billing & Payments", "/admin/operations?tab=expenses", Receipt],
   ["Reports & Analytics", "/admin/operations?tab=analytics", BarChart3],
-  ["Operations OS", "/admin/approvals", Briefcase],
+  ["Operations OS", "/admin/operations?tab=overview", Briefcase],
   ["Service Requests", "/admin/operations?tab=requests", Layers],
   ["Inventory Store", "/admin/operations?tab=inventory", Boxes],
   ["Messages", "/admin/communications", MessageSquare],
@@ -68,9 +68,15 @@ export function FitdeskShell() {
     if (path.startsWith("/fitdesk")) return isAdmin || pages.includes("attendance.kiosk");
     return isAdmin || canOpen(path, pages);
   };
-  const here = pathname + search;
-  // A link with a tab matches that tab; a plain one matches its page unless a tab link does.
-  const active = (to: string) => (to.includes("?") ? here === to : pathname === to && !MENU.some(([, other]) => other === here && other !== to));
+  // A link with a tab matches that tab, whatever else the address carries; a plain one matches
+  // its page unless another entry claims the tab.
+  const tabOf = (query: string) => new URLSearchParams(query).get("tab");
+  const tab = tabOf(search);
+  const active = (to: string) => {
+    const [path, query] = to.split("?");
+    if (path !== pathname) return false;
+    return query ? tabOf(query) === tab : !MENU.some(([, other]) => { const [p, q] = other.split("?"); return p === pathname && !!q && tabOf(q) === tab; });
+  };
   const shifts = useLoad<{ data: { checkOutAt: string | null; autoClosed: boolean }[] }>(me?.staffCode ? "/api/fitdesk/me/shifts" : null);
   const onShift = !!shifts.data?.data[0] && !shifts.data.data[0].checkOutAt && !shifts.data.data[0].autoClosed;
   const name = (user as { name?: string } | null)?.name ?? "";

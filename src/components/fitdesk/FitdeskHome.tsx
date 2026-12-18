@@ -65,15 +65,15 @@ export function FitdeskHome({ d, onChanged }: { d: Dashboard; onChanged: () => u
         <div className="flex flex-wrap gap-2">
           <Link to="/admin/staff" className={`${button} border-border bg-card`}><SlidersHorizontal className="h-4 w-4" />Assign Roles &amp; Pages</Link>
           <button onClick={audit} className={`${button} border-amber-500/50 text-amber-600 dark:text-amber-300`}><Bell className="h-4 w-4" />Run Daily Absence Audit</button>
-          <Link to="/fitdesk" className={`${button} border-transparent bg-[#15803D] text-white`}><QrCode className="h-4 w-4" />Scan Station</Link>
+          <Link to="/fitdesk/station" className={`${button} border-transparent bg-[#15803D] text-white`}><QrCode className="h-4 w-4" />Scan Station</Link>
         </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Alert to="/admin/attendance" title="Clients not yet in today" value={notIn} note="Open attendance" tone="border-rose-500/40 bg-rose-500/5" icon={AlertTriangle} />
-        <Alert to="/admin/attendance" title="Staff late today" value={d.staffAlerts.late.length} note={d.staffAlerts.late.map((s) => s.name).join(", ") || "No late arrivals"} tone="border-amber-500/40 bg-amber-500/5" icon={Clock} />
-        <Alert to="/admin/attendance" title="Staff absent today" value={d.staffAlerts.absent.length} note={d.staffAlerts.absent.map((s) => s.name).join(", ") || "Nobody missing"} tone="border-rose-500/40 bg-rose-500/5" icon={Users} />
-        <Alert to="/admin/gym" title="Renewals in 5 days or less" value={low.length} note={low.map((r) => r.name).join(", ") || "No urgent renewals"} tone="border-orange-500/40 bg-orange-500/5" icon={Bell} />
+        <Alert to="/admin/attendance?view=report" title="Staff late today" value={d.staffAlerts.late.length} note={d.staffAlerts.late.map((s) => s.name).join(", ") || "No late arrivals"} tone="border-amber-500/40 bg-amber-500/5" icon={Clock} />
+        <Alert to="/admin/attendance?view=report" title="Staff absent today" value={d.staffAlerts.absent.length} note={d.staffAlerts.absent.map((s) => s.name).join(", ") || "Nobody missing"} tone="border-rose-500/40 bg-rose-500/5" icon={Users} />
+        <Alert to="/admin/gym?status=EXPIRING" title="Renewals in 5 days or less" value={low.length} note={low.map((r) => r.name).join(", ") || "No urgent renewals"} tone="border-orange-500/40 bg-orange-500/5" icon={Bell} />
       </div>
 
       <section className="rounded-2xl bg-gradient-to-r from-[#0B2A20] to-[#086938] p-5 text-white">
@@ -147,7 +147,7 @@ export function FitdeskHome({ d, onChanged }: { d: Dashboard; onChanged: () => u
           </div>
         </div>
         <div className={card}>
-          <div className="flex justify-between text-sm font-bold">Upcoming Renewals<Link to="/admin/gym" className="text-[#82C326]">View all ({d.renewals.endingWithin7Days})</Link></div>
+          <div className="flex justify-between text-sm font-bold">Upcoming Renewals<Link to="/admin/gym?status=EXPIRING" className="text-[#82C326]">View all ({d.renewals.endingWithin7Days})</Link></div>
           <ul className="mt-3 space-y-2 text-sm">
             {d.renewals.soonest.slice(0, 6).map((r) => (
               <li key={r.patientId} className="flex justify-between gap-2"><span className="truncate">{r.name}</span><span className="text-muted-foreground">{r.remainingDays} day(s)</span></li>

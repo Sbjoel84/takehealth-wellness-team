@@ -89,7 +89,7 @@ api.post(
     return prisma.$transaction(async (tx) => {
       const row = await tx.deptReport.create({ data: { ...rest, submittedBy: user.id, ...(file && { fileName: file.fileName, fileMimeType: file.mimeType, fileData: file.data }) } });
       await audit(tx, user, { action: "DEPT_REPORT_SUBMITTED", entityType: "department_report", entityId: row.id });
-      await notify(tx, await peopleWith(tx, ["org_admin"]), { type: "REPORT_SUBMITTED", title: `${rest.type.toLowerCase()} report: ${rest.periodLabel}`, body: user.name, link: "/admin/approvals" }, user.id);
+      await notify(tx, await peopleWith(tx, ["org_admin"]), { type: "REPORT_SUBMITTED", title: `${rest.type.toLowerCase()} report: ${rest.periodLabel}`, body: user.name, link: "/admin/approvals?tab=reports" }, user.id);
       return { id: row.id };
     });
   },

@@ -8,7 +8,7 @@ export interface MonthVisits { month: string; joinedOn: string | null; visits: {
 export interface Traffic { days: number; heatmap: number[][]; today: { checkIns: number[]; checkOuts: number[] } }
 export interface Achievement { code: string; title: string; description: string; earned: boolean }
 export interface Progress { streakDays: number; daysVisited: number; daysThisMonth: number; achievements: Achievement[] }
-export interface MemberProfile {
+export interface MemberProfile { trainer: string | null;
   id: string; firstName: string; lastName: string; email: string | null; phone: string | null; gender: string; dateOfBirth: string | null; address: string | null;
   bloodType: string | null; emergencyContactName: string | null; emergencyContactPhone: string | null; memberNumber: string | null; createdAt: string;
   fitness: { heightCm: number | null; targetWeightKg: number | null; goal: string | null; allergies: string | null; afitProfileId: string | null } | null;

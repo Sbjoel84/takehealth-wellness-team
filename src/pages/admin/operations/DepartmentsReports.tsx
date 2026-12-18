@@ -4,12 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLoad } from "@/hooks/useLoad";
 import { useToast } from "@/hooks/use-toast";
-import { dateText, dayKey, errorText, naira, patch, remove, put, toKobo, words } from "@/services/ecosystem";
+import { dateText, dayKey, errorText, naira, patch, post, remove, put, toKobo, words } from "@/services/ecosystem";
 import type { Dept, Report, Staff } from "@/services/operations";
+
+const CAN_LEAD = ["dept_lead", "gym_admin", "org_admin", "super_admin"];
 
 function People({ dept, manage, onClose, onChanged }: { dept: Dept | null; manage: boolean; onClose: () => void; onChanged: () => void }) {
   const { toast } = useToast();
-  const members = useLoad<{ userId: string; name: string | null; isLead: boolean }[]>(dept ? `/api/fitdesk/departments/${dept.id}/members` : null);
+  const members = useLoad<{ userId: string; name: string | null; isLead: boolean; role: string | null; active: boolean }[]>(dept ? `/api/fitdesk/departments/${dept.id}/members` : null);
   const staff = useLoad<Staff[]>(manage ? "/api/fitdesk/staff" : null);
   const [who, setWho] = useState("");
   const [lead, setLead] = useState(false);
@@ -24,7 +26,8 @@ function People({ dept, manage, onClose, onChanged }: { dept: Dept | null; manag
           {(m) => m.length ? (
             <Rows head={["Person", "Role", ""]}>
               {m.map((p) => (
-                <tr key={p.userId}><td>{p.name}</td><td>{p.isLead ? "Lead" : "Staff"}</td>
+                <tr key={p.userId}><td>{p.name}{!p.active && <span className="ml-2 text-xs text-muted-foreground">(deactivated)</span>}
+                  {p.active && p.isLead && !CAN_LEAD.includes(p.role ?? "") && <span className="block text-xs text-amber-600">Their role cannot approve requests. Give them the Dept Lead role in Settings.</span>}</td><td>{p.isLead ? "Lead" : "Staff"}</td>
                   <td className="space-x-2 text-right">{manage && <><Button size="sm" variant="outline" onClick={() => act(() => put(`/api/fitdesk/departments/${dept!.id}/members/${p.userId}`, { isLead: !p.isLead }))}>{p.isLead ? "Make staff" : "Make lead"}</Button><Button size="sm" variant="ghost" onClick={() => act(() => remove(`/api/fitdesk/departments/${dept!.id}/members/${p.userId}`))}>Remove</Button></>}</td></tr>
               ))}
             </Rows>
@@ -46,6 +49,7 @@ export default function DepartmentsReports({ pages }: { pages: string[] }) {
   const manage = pages.includes("departments.manage");
   const depts = useLoad<Dept[]>("/api/fitdesk/departments");
   const [open, setOpen] = useState<Dept | null>(null);
+  const [service, setService] = useState("");
   const [period, setPeriod] = useState("daily");
   const [date, setDate] = useState(dayKey());
   const canReport = pages.includes("reports.view") || manage;
@@ -58,9 +62,19 @@ export default function DepartmentsReports({ pages }: { pages: string[] }) {
     try { await patch(`/api/fitdesk/departments/${d.id}`, { monthlyBudgetKobo: value }); depts.reload(); }
     catch (err) { toast({ title: errorText(err), variant: "destructive" }); }
   };
+  const addService = async () => {
+    try { await post("/api/fitdesk/departments", { name: service.trim() }); setService(""); depts.reload(); toast({ title: "Department added" }); }
+    catch (err) { toast({ title: errorText(err), variant: "destructive" }); }
+  };
   const report = useLoad<Report>(canReport ? `/api/fitdesk/ops/reports?period=${period}&date=${date}` : null);
   return (
     <div className="space-y-8">
+      {manage && (
+        <div className="flex max-w-md items-end gap-3">
+          <div className="flex-1"><Text label="Add another service or department" value={service} onChange={setService} placeholder="e.g. Physiotherapy" /></div>
+          <Button onClick={addService} disabled={!service.trim()}>Add</Button>
+        </div>
+      )}
       <Loaded state={depts}>
         {(rows) => (
           <Rows head={["Department", "Lead", "People", "Spent / budget this month", ""]}>

@@ -77,6 +77,7 @@ api.post(
       const item = await tx.inventoryItem.findUnique({ where: { id: params.id } });
       if (!item) throw new HttpError(404, "Item not found.");
       if (!item.active) throw new HttpError(409, "This item is retired.", "RETIRED");
+      if (body.requestId && !(await tx.opsRequest.findUnique({ where: { id: body.requestId }, select: { id: true } }))) throw new HttpError(400, "That request does not exist.");
       let balance: number;
       try { balance = nextBalance(item.onHand, change); } catch (e) { throw new HttpError(409, (e as Error).message, "INSUFFICIENT_STOCK"); }
       const m = await tx.inventoryMovement.create({
@@ -103,8 +104,15 @@ api.get("/inventory/:id/movements", { summary: "An item's stock ledger", query: 
     prisma.inventoryMovement.findMany({ where, orderBy: { createdAt: "desc" }, ...skipTake(q) }),
     prisma.inventoryMovement.count({ where }),
   ]);
+  // Show what each entry was for: the request it filled and the department it went to.
+  const [requests, departments] = await Promise.all([
+    prisma.opsRequest.findMany({ where: { id: { in: rows.flatMap((m) => m.requestId ?? []) } }, select: { id: true, reference: true } }),
+    prisma.department.findMany({ where: { id: { in: rows.flatMap((m) => m.departmentId ?? []) } }, select: { id: true, name: true } }),
+  ]);
+  const requestRef = new Map(requests.map((r) => [r.id, r.reference]));
+  const deptName = new Map(departments.map((d) => [d.id, d.name]));
   return {
-    data: rows.map((m) => ({ id: m.id, type: m.type, quantity: m.quantity, balanceAfter: m.balanceAfter, reason: m.reason, reference: m.reference, by: m.actorName, at: m.createdAt })),
+    data: rows.map((m) => ({ request: (m.requestId && requestRef.get(m.requestId)) || null, department: (m.departmentId && deptName.get(m.departmentId)) || null, id: m.id, type: m.type, quantity: m.quantity, balanceAfter: m.balanceAfter, reason: m.reason, reference: m.reference, by: m.actorName, at: m.createdAt })),
     meta: meta(q, total),
   };
 });

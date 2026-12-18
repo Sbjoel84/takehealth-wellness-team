@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Calendar, FileText, Paperclip } from "lucide-react";
 import { Area, AreaChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { ErrorNote, Loaded, Status } from "@/components/ecosystem/common";
+import { BusyHours } from "@/components/fitdesk/BusyHours";
 import { openFile } from "@/components/fitdesk/DeptReports";
 import { DataTable, Kpi, PageHead, accent, panel, secondary } from "@/components/fitdesk/ui";
 import { useAuth } from "@/hooks/useAuth";
@@ -93,6 +94,17 @@ export default function Analytics() {
           {review && <Kpi label="Uploaded Reports" value={reports.data?.length ?? 0} note={`${waiting} awaiting review`} />}
         </div>
       )}
+
+      {figures && d && (
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <Kpi label="Last Month's Revenue" value={naira(d.revenue.lastMonthKobo)} note={`${naira(d.revenue.monthToDateKobo)} so far this month`} />
+          <Kpi label="Renewals in 7 Days" value={d.renewals.endingWithin7Days} note="Memberships ending" />
+          <Kpi label="Renewals in 5 Days" value={d.renewals.endingWithin5Days} note="Follow up now" />
+          <Kpi label="Ending in 24 Hours" value={d.renewals.endingWithin24Hours} note="Ends by this time tomorrow" />
+        </div>
+      )}
+
+      {(isAdmin || pages.includes("attendance.view")) && <div className={`${panel} p-6`}><BusyHours heatmapOnly /></div>}
 
       {review && <Loaded state={reports}>{(rows) => <Reports rows={rows} reload={reports.reload} />}</Loaded>}
 

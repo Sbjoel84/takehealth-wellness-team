@@ -8,7 +8,7 @@ export interface Req {
   id: string; reference: string; department: string; departmentId: string; type: string; title: string; description: string | null; priority: string;
   status: string; neededBy: string | null; quantity: number | null; specification: string | null; estimatedCostKobo: number | null; sharedService: string | null; requester: string | null; assignee: string | null; createdAt: string; decidedAt: string | null;
 }
-export interface ReqDetail extends Req { nextSteps: string[]; events: { id: string; from: string | null; to: string; by: string; note: string | null; at: string }[] }
+export interface ReqDetail extends Req { assigneeId: string | null; canAssign: boolean; nextSteps: string[]; events: { id: string; from: string | null; to: string; by: string; note: string | null; at: string }[] }
 export interface Expense {
   supplier: string | null;
   id: string; reference: string; title: string; category: string; amountKobo: number; incurredOn: string; description: string | null; department: string; status: string;
@@ -16,7 +16,7 @@ export interface Expense {
   createdAt: string; receipts: { id: string; fileName: string; mimeType: string; size: number }[];
 }
 export interface Item { minLevel: number; location: string | null; custodian: string | null; id: string; sku: string; name: string; category: string | null; unit: string; onHand: number; reorderLevel: number; active: boolean; department: string | null; low: boolean }
-export interface Move { id: string; type: string; quantity: number; balanceAfter: number; reason: string | null; reference: string | null; by: string; at: string }
+export interface Move { request: string | null; department: string | null; id: string; type: string; quantity: number; balanceAfter: number; reason: string | null; reference: string | null; by: string; at: string }
 export interface Deliverable { progress: number; priority: string; definitionOfDone: string | null; id: string; title: string; description: string | null; department: string; assignee: string | null; assigneeId: string; dueOn: string | null; status: string; overdue: boolean }
 export interface Notice { id: string; type: string; title: string; body: string | null; link: string | null; read: boolean; createdAt: string }
 export interface Report {
@@ -29,7 +29,10 @@ export interface Report {
   totals: { requestsSubmitted: number; requestsOpenNow: number; expensesClaimedKobo: number; expensesPaidKobo: number; deliverablesCompleted: number; deliverablesOverdue: number };
 }
 
-export const REQUEST_TYPES: [string, string][] = [["SERVICE", "Service ticket"], ["PURCHASE", "Purchase"], ["FACILITY", "Facilities & maintenance"], ["HR", "HR"], ["OTHER", "Other"]];
+export const REQUEST_TYPES: [string, string][] = [
+  ["EQUIPMENT", "Equipment"], ["CONSUMABLES", "Consumables"], ["MAINTENANCE", "Maintenance"], ["SERVICE", "Service"], ["SOFTWARE", "Software"],
+  ["FACILITY", "Facility"], ["PURCHASE", "Purchase"], ["HR", "HR"], ["OTHER", "Other"],
+];
 export const CATEGORIES = ["TRAVEL", "SUPPLIES", "EQUIPMENT", "MAINTENANCE", "TRAINING", "MEALS", "COMMUNICATION", "OTHER"];
 export const myPages = () => get<{ pages: string[] }>("/api/fitdesk/me").then((m) => m.pages);
 

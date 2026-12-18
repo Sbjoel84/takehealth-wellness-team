@@ -4,14 +4,20 @@ import { audit, lock } from "../../lib/audit.js";
 import { apiGroup, day, filled, HttpError, kobo, text } from "../../lib/http.js";
 import { lagosParts } from "../lateness.js";
 import { asDate, asDay, namesOf, opsActor } from "./common.js";
-import { notify } from "./notify.js";
+import { activeStaff, notify } from "./notify.js";
 import { canMoveDeliverable, isOverdue } from "./rules.js";
 import { DEPARTMENTS } from "./rules.js";
 
 const api = apiGroup("/api/fitdesk", "FitDesk: departments", "user");
 
-/** The eight departments exist from the start. Safe to run at every start. */
+/** Names used before. A department still carrying one is renamed; a name someone chose is left alone. */
+const FORMER_NAMES = [["FITNESS", "Fitness & Wellness"], ["SPA", "Spa & Recovery"]] as const;
+
+/** The standard departments exist from the start. Safe to run at every start. */
 export async function ensureDepartments() {
+  for (const [code, name] of FORMER_NAMES) {
+    await prisma.department.updateMany({ where: { code, name }, data: { name: DEPARTMENTS.find(([c]) => c === code)![1] } });
+  }
   for (const [code, name] of DEPARTMENTS) {
     await prisma.department.upsert({ where: { code }, create: { code, name }, update: {} });
   }
@@ -20,6 +26,9 @@ export async function ensureDepartments() {
 api.get("/departments", { summary: "Departments with their leads and headcount" }, async ({ user }) => {
   await opsActor(user, ["requests.create", "departments.manage"]);
   const rows = await prisma.department.findMany({ orderBy: { name: "asc" }, include: { members: true } });
+  // People who have been deactivated are not counted and do not show as leads.
+  const active = await activeStaff(prisma, rows.flatMap((d) => d.members.map((m) => m.userId)));
+  for (const d of rows) d.members = d.members.filter((m) => active.has(m.userId));
   const name = await namesOf(rows.flatMap((d) => d.members.filter((m) => m.isLead).map((m) => m.userId)));
   // Spent means claims approved or paid for expenses dated this month.
   const sums = await prisma.expenseClaim.groupBy({ by: ["departmentId"], where: { status: { in: ["APPROVED", "PAID"] }, incurredOn: { gte: asDate(`${lagosParts(new Date()).day.slice(0, 7)}-01`) } }, _sum: { amountKobo: true } });
@@ -28,6 +37,19 @@ api.get("/departments", { summary: "Departments with their leads and headcount" 
     id: d.id, code: d.code, name: d.name, active: d.active, headcount: d.members.length, description: d.description, monthlyBudgetKobo: d.monthlyBudgetKobo, spentThisMonthKobo: spent.get(d.id) ?? 0,
     leads: d.members.filter((m) => m.isLead).map((m) => ({ userId: m.userId, name: name(m.userId) })),
   }));
+});
+
+api.post("/departments", { summary: "Add a department for another service", status: 201, body: z.object({ name: filled(60), description: text(500).optional() }) }, async ({ user, body }) => {
+  await opsActor(user, ["departments.manage"]);
+  const code = body.name.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  if (!code) throw new HttpError(400, "Give the department a name using letters or numbers.");
+  return prisma.$transaction(async (tx) => {
+    const twin = await tx.department.findFirst({ where: { OR: [{ code }, { name: { equals: body.name, mode: "insensitive" } }] }, select: { name: true } });
+    if (twin) throw new HttpError(409, `There is already a department called ${twin.name}.`, "DEPARTMENT_EXISTS");
+    const row = await tx.department.create({ data: { code, name: body.name, description: body.description } });
+    await audit(tx, user, { action: "DEPARTMENT_CREATED", entityType: "department", entityId: row.id, detail: { name: row.name } });
+    return { id: row.id, name: row.name };
+  });
 });
 
 api.patch("/departments/:id", { summary: "Set a department's description and monthly budget", body: z.object({ description: text(500).optional(), monthlyBudgetKobo: kobo.nullable().optional() }) }, async ({ user, params, body }) => {
@@ -41,8 +63,10 @@ api.get("/departments/:id/members", { summary: "People in a department" }, async
   const { actor } = await opsActor(user, ["departments.manage", "requests.approve"]);
   if (!actor.isManager && !actor.leadOf.includes(params.id)) throw new HttpError(403, "You do not have access to this.", "FORBIDDEN");
   const rows = await prisma.departmentMember.findMany({ where: { departmentId: params.id }, orderBy: { createdAt: "asc" } });
-  const name = await namesOf(rows.map((m) => m.userId));
-  return rows.map((m) => ({ userId: m.userId, name: name(m.userId), isLead: m.isLead }));
+  const ids = rows.map((m) => m.userId);
+  const [name, staff] = await Promise.all([namesOf(ids), prisma.fitdeskAssignment.findMany({ where: { userId: { in: ids } }, select: { userId: true, role: true, active: true } })]);
+  const of = new Map(staff.map((s) => [s.userId, s]));
+  return rows.map((m) => ({ userId: m.userId, name: name(m.userId), isLead: m.isLead, role: of.get(m.userId)?.role ?? null, active: of.get(m.userId)?.active ?? false }));
 });
 
 api.put(
@@ -83,6 +107,7 @@ api.post(
     if (!actor.isManager && !actor.leadOf.includes(body.departmentId)) throw new HttpError(403, "Only the department's lead can set deliverables.", "FORBIDDEN");
     const inDept = await prisma.departmentMember.findUnique({ where: { departmentId_userId: { departmentId: body.departmentId, userId: body.assigneeId } } });
     if (!inDept) throw new HttpError(400, "The assignee is not in that department.");
+    if (!(await activeStaff(prisma, [body.assigneeId])).size) throw new HttpError(400, "That person's account is deactivated.");
     return prisma.$transaction(async (tx) => {
       const { dueOn, ...rest } = body;
       const row = await tx.deliverable.create({ data: { ...rest, dueOn: dueOn ? asDate(dueOn) : null, createdBy: user.id } });

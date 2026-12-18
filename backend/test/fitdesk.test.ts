@@ -193,7 +193,7 @@ describe("AFit and phone health files", () => {
     assert.equal(parseAfitCsv("Foo,Bar\n1,2").measurements.length, 0);
     assert.equal(parseAfitCsv("Date,Foo\n2026-03-02,2").measurements.length, 0);
     assert.equal(classifyHeader("Body Fat (%)"), "bodyFatPercent");
-    assert.equal(classifyHeader("Skeletal Muscle Mass"), "muscleMassKg");
+    assert.equal(classifyHeader("Skeletal Muscle Mass"), "skeletalMuscleMassKg");
   });
   it("reads Apple Health records, grouping by time and converting body fat", () => {
     const xml = `<HealthData>
@@ -249,7 +249,7 @@ describe("requests, approvals and expenses", () => {
   const person = (role: string, extra: Partial<import("../src/fitdesk/ops/rules.js").Actor> = {}) => ({
     userId: "u1", role, canApprove: ["dept_lead", "procurement_reviewer", "facilities_reviewer"].includes(role), isManager: false, leadOf: [], ...extra,
   });
-  it("has the eight departments", () => assert.equal(ops.DEPARTMENTS.length, 8));
+  it("has a department for every service and shared team", () => assert.equal(ops.DEPARTMENTS.length, 12));
   it("only allows the defined request steps", () => {
     assert.ok(ops.canMove("SUBMITTED", "APPROVED") && ops.canMove("APPROVED", "IN_PROGRESS") && ops.canMove("IN_PROGRESS", "COMPLETED"));
     assert.ok(ops.canMove("NEEDS_INFO", "SUBMITTED"));
@@ -502,5 +502,21 @@ describe("attendance (database)", { skip: !DB }, () => {
     const { token } = passToken({ kind: "MEMBER", patientId }, "nonce-once");
     assert.deepEqual(await spendPass(token), { kind: "MEMBER", patientId });
     await assert.rejects(spendPass(token), { code: "PASS_USED" });
+  });
+});
+
+describe("figures added for the FitDesk specification", () => {
+  it("awards a personal record and consistency only from real records", () => {
+    const earned = (days: string[], lifts: { exercise: string; kg: number }[]) => achievements({ visitDays: days, weights: [], targetWeightKg: null, lifts }).filter((a) => a.earned).map((a) => a.code);
+    assert.ok(!earned([], [{ exercise: "squat", kg: 50 }]).includes("PERSONAL_RECORD"), "a first lift beats nothing");
+    assert.ok(!earned([], [{ exercise: "squat", kg: 50 }, { exercise: "bench", kg: 60 }]).includes("PERSONAL_RECORD"));
+    assert.ok(earned([], [{ exercise: "squat", kg: 50 }, { exercise: "squat", kg: 55 }]).includes("PERSONAL_RECORD"));
+    const week = (monday: number) => [0, 2, 4].map((n) => `2026-06-${String(monday + n).padStart(2, "0")}`);
+    assert.ok(earned([1, 8, 15, 22].flatMap(week), []).includes("CONSISTENCY"));
+    assert.ok(!earned([1, 8, 22].flatMap(week), []).includes("CONSISTENCY"), "a missed week breaks the run");
+  });
+  it("keeps weights and shares apart in a body-composition file", () => {
+    assert.deepEqual(["Fat Mass (kg)", "Body Fat (%)", "Fat Free Mass", "Body Water (kg)", "Water(%)", "Skeletal Muscle (%)", "Skeletal Muscle", "Muscle(kg)"].map(classifyHeader),
+      ["fatMassKg", "bodyFatPercent", "leanBodyMassKg", "bodyWaterKg", "bodyWaterPercent", "skeletalMusclePercent", null, "muscleMassKg"]);
   });
 });

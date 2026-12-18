@@ -6,10 +6,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useLoad } from "@/hooks/useLoad";
 import { useToast } from "@/hooks/use-toast";
 import { dateText, errorText, naira, post, query, toKobo, whenText, words, type Meta } from "@/services/ecosystem";
-import { REQUEST_TYPES, type Dept, type Req, type ReqDetail } from "@/services/operations";
+import { REQUEST_TYPES, type Dept, type Req, type ReqDetail, type Staff } from "@/services/operations";
 
 const NEEDS_NOTE = ["REJECTED", "NEEDS_INFO"];
-const LABEL: Record<string, string> = { APPROVED: "Approve", REJECTED: "Reject", NEEDS_INFO: "Ask for information", SUBMITTED: "Send answer", IN_PROGRESS: "Start work", COMPLETED: "Mark complete", CANCELLED: "Cancel request" };
+const LABEL: Record<string, string> = { APPROVED: "Approve", REJECTED: "Reject", NEEDS_INFO: "Ask for information", SUBMITTED: "Send answer", IN_REVIEW: "Start review", IN_PROGRESS: "Start work", FULFILLED: "Mark fulfilled", COMPLETED: "Mark complete", CANCELLED: "Cancel request" };
 
 function NewRequest({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const { toast } = useToast();
@@ -17,21 +17,21 @@ function NewRequest({ open, onClose, onDone }: { open: boolean; onClose: () => v
   const [f, setF] = useState({ departmentId: "", type: "SERVICE", title: "", description: "", priority: "NORMAL", neededBy: "", quantity: "", cost: "", specification: "", sharedService: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const send = async () => {
+  const send = async (draft = false) => {
     setBusy(true); setError(null);
     try {
       await post("/api/fitdesk/requests", {
         departmentId: f.departmentId, type: f.type, priority: f.priority, title: f.title.trim(), description: f.description.trim() || undefined,
         neededBy: f.neededBy || undefined, quantity: Number(f.quantity) || undefined, estimatedCostKobo: toKobo(f.cost) || undefined,
-        specification: f.specification.trim() || undefined, sharedService: f.sharedService || undefined,
+        specification: f.specification.trim() || undefined, sharedService: f.sharedService || undefined, draft,
       });
-      toast({ title: "Request sent" }); setF({ ...f, title: "", description: "" }); onDone(); onClose();
+      toast({ title: draft ? "Draft saved. Open it from My requests to send it" : "Request sent" }); setF({ ...f, title: "", description: "" }); onDone(); onClose();
     } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
-        <DialogHeader><DialogTitle>New request</DialogTitle><DialogDescription>Purchases go to procurement, facilities requests to facilities, the rest to the department lead.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>New request</DialogTitle><DialogDescription>Purchases, equipment and consumables go to procurement; facility and maintenance requests to facilities; the rest to the department lead.</DialogDescription></DialogHeader>
         <div className="space-y-4">
           <Choice label="Department" value={f.departmentId} blank="Choose" onChange={(departmentId) => setF({ ...f, departmentId })} options={(depts.data ?? []).filter((d) => d.active).map((d) => [d.id, d.name])} />
           <div className="grid gap-4 sm:grid-cols-2">
@@ -48,7 +48,10 @@ function NewRequest({ open, onClose, onDone }: { open: boolean; onClose: () => v
           </div>
           <Choice label="Shared service" blank="Not needed" value={f.sharedService} onChange={(sharedService) => setF({ ...f, sharedService })} options={[["PROCUREMENT", "Procurement"], ["FACILITIES", "Facilities"], ["FINANCE", "Finance"], ["ADMIN_HR", "Administration"]]} />
           {error && <ErrorNote>{error}</ErrorNote>}
-          <Button className="w-full" onClick={send} disabled={busy || !f.departmentId || !f.title.trim()}>{busy ? "Sending…" : "Send request"}</Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => send(true)} disabled={busy || !f.departmentId || !f.title.trim()}>Save as draft</Button>
+            <Button className="flex-1" onClick={() => send()} disabled={busy || !f.departmentId || !f.title.trim()}>{busy ? "Sending…" : "Send request"}</Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
@@ -61,13 +64,15 @@ function Detail({ id, onClose, onChanged }: { id: string | null; onClose: () => 
   const [note, setNote] = useState("");
   const [reply, setReply] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [assignee, setAssignee] = useState("");
+  const staff = useLoad<Staff[]>(d.data?.canAssign ? "/api/fitdesk/staff" : null);
   const comment = async () => {
     try { await post(`/api/fitdesk/requests/${id}/comments`, { note: reply.trim() }); setReply(""); d.reload(); }
     catch (err) { toast({ title: errorText(err), variant: "destructive" }); }
   };
   const move = async (to: string) => {
     setError(null);
-    try { await post(`/api/fitdesk/requests/${id}/transition`, { to, note: note.trim() || undefined }); toast({ title: "Updated" }); setNote(""); d.reload(); onChanged(); }
+    try { await post(`/api/fitdesk/requests/${id}/transition`, { to, note: note.trim() || undefined, assigneeId: assignee || undefined }); toast({ title: "Updated" }); setNote(""); setAssignee(""); d.reload(); onChanged(); }
     catch (err) { setError(errorText(err)); }
   };
   return (
@@ -77,7 +82,7 @@ function Detail({ id, onClose, onChanged }: { id: string | null; onClose: () => 
           {(r) => (
             <div className="space-y-4">
               <DialogHeader><DialogTitle>{r.title}</DialogTitle><DialogDescription>{r.reference} · {r.department} · {words(r.type)} · {words(r.priority)} priority</DialogDescription></DialogHeader>
-              <div className="flex items-center gap-2"><Status value={r.status} /><span className="text-sm text-muted-foreground">from {r.requester}</span></div>
+              <div className="flex items-center gap-2"><Status value={r.status} /><span className="text-sm text-muted-foreground">from {r.requester}{r.assignee && ` · assigned to ${r.assignee}`}</span></div>
               {r.description && <p className="whitespace-pre-line text-sm">{r.description}</p>}
               {r.specification && <p className="whitespace-pre-line text-sm text-muted-foreground">{r.specification}</p>}
               <p className="text-xs text-muted-foreground">{[r.neededBy && `Needed by ${dateText(r.neededBy)}`, r.quantity && `Quantity ${r.quantity}`, r.estimatedCostKobo != null && `Estimated ${naira(r.estimatedCostKobo)}`, r.sharedService && words(r.sharedService)].filter(Boolean).join(" · ")}</p>
@@ -90,9 +95,10 @@ function Detail({ id, onClose, onChanged }: { id: string | null; onClose: () => 
               </ol>
               {r.nextSteps.length > 0 && (
                 <div className="space-y-3 border-t pt-4">
+                  {r.canAssign && <Choice label="Who does the work" blank={r.assignee ? `Keep ${r.assignee}` : "Nobody yet"} value={assignee} onChange={setAssignee} options={(staff.data ?? []).map((s) => [s.userId, `${s.name} (${words(s.role)})`])} />}
                   <Text label="Note (needed to reject or ask for information)" value={note} onChange={setNote} />
                   {error && <ErrorNote>{error}</ErrorNote>}
-                  <div className="flex flex-wrap gap-2">{r.nextSteps.map((s) => <Button key={s} size="sm" variant={s === "APPROVED" || s === "COMPLETED" || s === "IN_PROGRESS" ? "default" : "outline"} onClick={() => move(s)} disabled={NEEDS_NOTE.includes(s) && !note.trim()}>{LABEL[s] ?? words(s)}</Button>)}</div>
+                  <div className="flex flex-wrap gap-2">{r.nextSteps.map((s) => <Button key={s} size="sm" variant={["APPROVED", "COMPLETED", "IN_PROGRESS", "FULFILLED"].includes(s) || r.status === "DRAFT" && s === "SUBMITTED" ? "default" : "outline"} onClick={() => move(s)} disabled={NEEDS_NOTE.includes(s) && !note.trim()}>{r.status === "DRAFT" && s === "SUBMITTED" ? "Send request" : LABEL[s] ?? words(s)}</Button>)}</div>
                 </div>
               )}
             </div>
@@ -114,8 +120,8 @@ export default function Requests({ initialScope = "mine" }: { initialScope?: str
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap gap-4">
-          <Choice label="Show" value={scope} onChange={(v) => { setScope(v); setPage(1); }} options={[["mine", "My requests"], ["inbox", "Waiting for my decision"], ["all", "Everything (managers)"]]} />
-          {scope !== "inbox" && <Choice label="Status" value={status} blank="Any" onChange={(v) => { setStatus(v); setPage(1); }} options={["SUBMITTED", "NEEDS_INFO", "APPROVED", "IN_PROGRESS", "COMPLETED", "REJECTED", "CANCELLED"].map((s) => [s, words(s)] as [string, string])} />}
+          <Choice label="Show" value={scope} onChange={(v) => { setScope(v); setPage(1); }} options={[["mine", "My requests"], ["inbox", "Waiting for my decision"], ["work", "Assigned to me or approved by me"], ["all", "Everything (managers)"]]} />
+          {scope !== "inbox" && <Choice label="Status" value={status} blank="Any" onChange={(v) => { setStatus(v); setPage(1); }} options={["DRAFT", "SUBMITTED", "IN_REVIEW", "NEEDS_INFO", "APPROVED", "IN_PROGRESS", "FULFILLED", "COMPLETED", "REJECTED", "CANCELLED"].map((s) => [s, words(s)] as [string, string])} />}
         </div>
         <Button onClick={() => setCreating(true)}>New request</Button>
       </div>
@@ -134,7 +140,7 @@ export default function Requests({ initialScope = "mine" }: { initialScope?: str
             </Rows>
             <Pages meta={meta} onPage={setPage} />
           </>
-        ) : <Empty title={scope === "inbox" ? "Nothing is waiting for you" : "No requests"} />}
+        ) : <Empty title={scope === "inbox" ? "Nothing is waiting for you" : scope === "work" ? "Nothing for you to carry out" : "No requests"} />}
       </Loaded>
       <NewRequest open={creating} onClose={() => setCreating(false)} onDone={list.reload} />
       <Detail id={open} onClose={() => setOpen(null)} onChanged={list.reload} />

@@ -41,9 +41,9 @@ function NewDeliverable({ onDone }: { onDone: () => void }) {
   );
 }
 
-export default function Deliverables({ pages }: { pages: string[] }) {
+export default function Deliverables({ pages, initialScope = "mine" }: { pages: string[]; initialScope?: string }) {
   const { toast } = useToast();
-  const [scope, setScope] = useState("mine");
+  const [scope, setScope] = useState(initialScope);
   const list = useLoad<Deliverable[]>(`/api/fitdesk/deliverables?scope=${scope}`);
   const lead = pages.includes("departments.manage") || pages.includes("requests.approve");
   const move = async (id: string, status: string) => {

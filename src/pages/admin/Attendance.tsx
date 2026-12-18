@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Download, ShieldAlert } from "lucide-react";
 import { BusyHours } from "@/components/fitdesk/BusyHours";
 import { Choice, Empty, Loaded, Rows, Status, Text } from "@/components/ecosystem/common";
@@ -156,7 +156,8 @@ const Attendance = () => {
   const { pages } = useStaffAccess();
   const canManage = isAdmin || pages.includes("attendance.manage");
   const canPunch = canManage || pages.includes("attendance.kiosk");
-  const [view, setView] = useState<View>("calendar");
+  const asked = useSearchParams()[0].get("view");
+  const [view, setView] = useState<View>(asked === "report" ? "report" : "calendar");
   const board = useLoad<Board>(`/api/fitdesk/attendance/board?day=${today()}`);
   const alerts = board.data?.staff.filter((s) => s.status === "LATE" || s.status === "ABSENT").length ?? 0;
   return (

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { FrontDesk } from "@/components/fitdesk/FrontDesk";
 import { RegisterMember } from "@/components/fitdesk/RegisterMember";
 import { Check, Crown, Dumbbell, Flame, MoreHorizontal, Plus, QrCode, Search, UserPlus } from "lucide-react";
 import { DataTable, PageHead, Pills, accent, panel, primary, secondary } from "@/components/fitdesk/ui";
@@ -255,6 +256,8 @@ function Directory() {
         {has("membership.manage") && <button className={secondary} onClick={() => setSelling(null)}><Dumbbell className={`h-4 w-4 ${accent}`} />Sell or renew</button>}
         {has("members.manage") && <button className={primary} onClick={() => setRegistering(true)}><UserPlus className="h-4 w-4" />Register Member</button>}
       </PageHead>
+
+      {has("members.manage") && <FrontDesk />}
 
       <div className={`${panel} flex flex-col items-center justify-between gap-3 p-3 sm:flex-row`}>
         <div className="relative w-full sm:w-80">

@@ -121,11 +121,12 @@ export function AfitPanel({ base, reviewBase = "/api/fitdesk/afit" }: { base: st
         <h3 className="font-serif text-lg font-bold">Imported readings</h3>
         <Loaded state={records}>
           {({ data }) => data.filter((r) => r.status !== "PENDING_REVIEW").length ? (
-            <Rows head={["When", "Status", "Weight", "Body fat", "Muscle", "Water", "Bone", "Visceral", "BMR", "BMI"]}>
+            <Rows head={["When", "Status", "Weight", "Body fat", "Fat mass", "Lean", "Muscle", "Skeletal muscle", "Water", "Bone", "Visceral", "BMR", "BMI"]}>
               {data.filter((r) => r.status !== "PENDING_REVIEW").map((r) => (
                 <tr key={r.id} className={r.status === "REJECTED" ? "opacity-50" : ""}>
-                  <td>{whenText(r.measuredAt)}</td><td>{words(r.status)}</td><td>{dash(r.weightKg, " kg")}</td><td>{dash(r.bodyFatPercent, "%")}</td><td>{dash(r.muscleMassKg, " kg")}</td>
-                  <td>{dash(r.bodyWaterPercent, "%")}</td><td>{dash(r.boneMassKg, " kg")}</td><td>{dash(r.visceralFat)}</td><td>{dash(r.bmrKcal)}</td><td>{dash(r.bmi)}</td>
+                  <td>{whenText(r.measuredAt)}</td><td>{words(r.status)}</td><td>{dash(r.weightKg, " kg")}</td><td>{dash(r.bodyFatPercent, "%")}</td><td>{dash(r.fatMassKg, " kg")}</td><td>{dash(r.leanBodyMassKg, " kg")}</td><td>{dash(r.muscleMassKg, " kg")}</td>
+                  <td>{[r.skeletalMuscleMassKg != null && `${r.skeletalMuscleMassKg} kg`, r.skeletalMusclePercent != null && `${r.skeletalMusclePercent}%`].filter(Boolean).join(" · ") || "–"}</td>
+                  <td>{[r.bodyWaterPercent != null && `${r.bodyWaterPercent}%`, r.bodyWaterKg != null && `${r.bodyWaterKg} kg`].filter(Boolean).join(" · ") || "–"}</td><td>{dash(r.boneMassKg, " kg")}</td><td>{dash(r.visceralFat)}</td><td>{dash(r.bmrKcal)}</td><td>{dash(r.bmi)}</td>
                 </tr>
               ))}
             </Rows>

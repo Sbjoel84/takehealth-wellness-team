@@ -8,7 +8,11 @@ export type Source = "AFIT_CSV" | "APPLE_HEALTH" | "HEALTH_CONNECT";
 export interface Metrics {
   weightKg?: number;
   bodyFatPercent?: number;
+  fatMassKg?: number;
   muscleMassKg?: number;
+  skeletalMuscleMassKg?: number;
+  skeletalMusclePercent?: number;
+  bodyWaterKg?: number;
   leanBodyMassKg?: number;
   bodyWaterPercent?: number;
   boneMassKg?: number;
@@ -41,11 +45,13 @@ export interface Options {
 
 const RANGE: Record<keyof Metrics, [number, number]> = {
   weightKg: [10, 500], bodyFatPercent: [1, 75], muscleMassKg: [1, 200], leanBodyMassKg: [5, 300], bodyWaterPercent: [20, 80],
+  fatMassKg: [0.5, 300], skeletalMuscleMassKg: [1, 150], skeletalMusclePercent: [5, 70], bodyWaterKg: [5, 300],
   boneMassKg: [0.5, 10], visceralFat: [0, 60], bmrKcal: [500, 5000], bmi: [8, 90],
 };
 const LABEL: Record<keyof Metrics, string> = {
   weightKg: "weight", bodyFatPercent: "body fat", muscleMassKg: "muscle mass", leanBodyMassKg: "lean mass", bodyWaterPercent: "body water",
   boneMassKg: "bone mass", visceralFat: "visceral fat", bmrKcal: "BMR", bmi: "BMI",
+  fatMassKg: "fat mass", skeletalMuscleMassKg: "skeletal muscle mass", skeletalMusclePercent: "skeletal muscle percentage", bodyWaterKg: "body water mass",
 };
 
 /** The first value out of range, as a reason. Values themselves are never put in the message. */
@@ -137,10 +143,15 @@ export function classifyHeader(header: string): Column | null {
   if (/\b(bmr|basal)\b/.test(h)) return "bmrKcal";
   if (/visceral/.test(h)) return "visceralFat";
   if (/\bbone\b/.test(h)) return "boneMassKg";
-  if (/\bwater\b/.test(h)) return "bodyWaterPercent";
-  if (/\bmuscle\b/.test(h)) return "muscleMassKg";
-  if (/\blean\b/.test(h)) return "leanBodyMassKg";
-  if (/\bfat\b|bodyfat/.test(h)) return "bodyFatPercent";
+  // "Water (kg)" or "Fat mass" is a weight; "Water (%)" or plain "Body fat" is a share.
+  const share = /%|percent|\brate\b|ratio/i.test(header);
+  const weighed = !share && (/\bmass\b/.test(h) || /^(kg|kgs|lb|lbs|st)$/.test(unitIn(header) ?? ""));
+  if (/\bwater\b/.test(h)) return weighed ? "bodyWaterKg" : "bodyWaterPercent";
+  // "Skeletal muscle" with neither a unit nor "mass" could be either, so it is not guessed at.
+  if (/\bskeletal\b/.test(h)) return share ? "skeletalMusclePercent" : weighed ? "skeletalMuscleMassKg" : null;
+  if (/\bmuscle\b/.test(h)) return share ? null : "muscleMassKg";
+  if (/\blean\b|fat free/.test(h)) return "leanBodyMassKg";
+  if (/\bfat\b|bodyfat/.test(h)) return weighed ? "fatMassKg" : "bodyFatPercent";
   if (/\bweight\b|body mass/.test(h)) return "weightKg";
   if (/^(user|profile|name|member|account|user name|profile name)$/.test(h)) return "profile";
   if (/^unit(s)?$|weight unit/.test(h)) return "unit";
@@ -178,7 +189,7 @@ export function parseAfitCsv(text: string, opts: Options = {}): Parsed {
       if (!raw || raw === "-" || raw === "--") return; // not measured: stays empty
       const value = Number(raw.replace(/,/g, "."));
       if (!Number.isFinite(value)) return void (bad = `The ${LABEL[c as keyof Metrics]} is not a number`);
-      const isMass = c === "weightKg" || c === "muscleMassKg" || c === "boneMassKg" || c === "leanBodyMassKg";
+      const isMass = c.endsWith("Kg");
       if (isMass) {
         const unit = unitIn(header[i]) ?? (get(r, "unit").toLowerCase() || opts.weightUnit);
         if (!unit) return void (bad = "The file does not say whether weights are in kg or lb. Choose the unit when importing");
@@ -254,13 +265,13 @@ export function parseHealthConnect(json: string): Parsed {
   list.forEach((rec: HcRecord, i) => {
     const type = String(rec?.type ?? "").replace(/Record$/, "");
     const when = rec?.time ? parseWhen(rec.time) : null;
-    const kind: Record<string, keyof Metrics> = { Weight: "weightKg", BodyFat: "bodyFatPercent", LeanBodyMass: "leanBodyMassKg", BoneMass: "boneMassKg", BasalMetabolicRate: "bmrKcal" };
+    const kind: Record<string, keyof Metrics> = { Weight: "weightKg", BodyFat: "bodyFatPercent", LeanBodyMass: "leanBodyMassKg", BoneMass: "boneMassKg", BodyWaterMass: "bodyWaterKg", BasalMetabolicRate: "bmrKcal" };
     const key = kind[type];
     if (!key) return; // other Health Connect data (steps, sleep ...) is not ours to read
     const q: Quantity = key === "weightKg" ? rec.weight : key === "bodyFatPercent" ? rec.percentage : key === "bmrKcal" ? rec.basalMetabolicRate : rec.mass;
     if (!when || !q || typeof q.value !== "number") return void problems.push({ row: i + 1, reason: `A ${type} record has no readable time or value` });
     let value: number | null = q.value;
-    if (key === "weightKg" || key === "leanBodyMassKg" || key === "boneMassKg") value = toKg(q.value, q.unit ?? "kilograms");
+    if (key.endsWith("Kg")) value = toKg(q.value, q.unit ?? "kilograms");
     else if (key === "bmrKcal" && q.unit && !/kilocalor|kcal/i.test(q.unit)) value = null;
     if (value === null) return void problems.push({ row: i + 1, reason: `Unknown unit "${q.unit ?? ""}"` });
     const id = new Date(Math.floor(when.getTime() / 60_000) * 60_000).toISOString();

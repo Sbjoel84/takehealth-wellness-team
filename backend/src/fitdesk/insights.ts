@@ -25,8 +25,31 @@ export function longestStreak(days: string[]): number {
 
 export interface Achievement { code: string; title: string; description: string; earned: boolean }
 
+/** A heavier weight than the same exercise was ever done with before. Oldest first. */
+export function hasPersonalRecord(lifts: { exercise: string; kg: number }[]): boolean {
+  const best = new Map<string, number>();
+  return lifts.some(({ exercise, kg }) => {
+    const before = best.get(exercise);
+    best.set(exercise, Math.max(kg, before ?? 0));
+    return before !== undefined && kg > before;
+  });
+}
+
+/** The most weeks in a row (Monday to Sunday) with at least `perWeek` days visited. */
+export function consistentWeeks(days: string[], perWeek = 3): number {
+  const count = new Map<number, number>();
+  // Day 0 of the epoch was a Thursday, so shifting by 3 starts each week on a Monday.
+  for (const d of new Set(days.map(dayNumber))) { const w = Math.floor((d + 3) / 7); count.set(w, (count.get(w) ?? 0) + 1); }
+  let best = 0, run = 0, last = NaN;
+  for (const w of [...count.keys()].sort((a, b) => a - b)) {
+    if (count.get(w)! < perWeek) continue;
+    run = w === last + 1 ? run + 1 : 1; last = w; best = Math.max(best, run);
+  }
+  return best;
+}
+
 /** Every badge is counted from real records; nothing is awarded by hand. */
-export function achievements(input: { visitDays: string[]; weights: number[]; targetWeightKg: number | null }): Achievement[] {
+export function achievements(input: { visitDays: string[]; weights: number[]; targetWeightKg: number | null; lifts?: { exercise: string; kg: number }[] }): Achievement[] {
   const visits = new Set(input.visitDays).size;
   const streak = longestStreak(input.visitDays);
   const { weights, targetWeightKg: target } = input; // oldest first
@@ -41,6 +64,8 @@ export function achievements(input: { visitDays: string[]; weights: number[]; ta
     make("STREAK_3", "Three in a row", "Three days running", streak >= 3),
     make("STREAK_7", "Week streak", "Seven days running", streak >= 7),
     make("TARGET_WEIGHT", "Target reached", "Reached your target weight", reached),
+    make("PERSONAL_RECORD", "Personal record", "Lifted more than ever before on an exercise", hasPersonalRecord(input.lifts ?? [])),
+    make("CONSISTENCY", "Consistent", "At least three days a week, four weeks running", consistentWeeks(input.visitDays) >= 4),
   ];
 }
 

@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useStaffAccess } from "@/hooks/useStaffAccess";
 import { today, type Board, type DeptReport, type Session } from "@/services/gym";
 import { useState } from "react";
+import { clientFrom } from "@/lib/pickedClient";
 import { ClientPicker, type PickedClient } from "@/components/admin/ClientPicker";
 import { Choice, Empty, ErrorNote, Loaded, Rows, Text } from "@/components/ecosystem/common";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +18,7 @@ import { Sessions } from "@/components/fitdesk/Sessions";
 import { useAction, useLoad } from "@/hooks/useLoad";
 import { useToast } from "@/hooks/use-toast";
 import { dateText, dayKey, errorText, patch, post, put, remove } from "@/services/ecosystem";
-import { WEEKDAYS, staffApi, type Checkin, type Exercise, type MyClient, type Program, type Trainer, type TrainerReport } from "@/services/fitdesk";
+import { WEEKDAYS, type Checkin, type Exercise, type MyClient, type Program, type Trainer, type TrainerReport } from "@/services/fitdesk";
 
 const certText = (c: Trainer["certifications"]) => c.map((x) => [x.name, x.issuer, x.year].filter(Boolean).join(", ")).join("\n");
 const parseCerts = (text: string) =>
@@ -73,7 +74,8 @@ function TrainersTab() {
   const trainers = useLoad<Trainer[]>("/api/fitdesk/trainers");
   const report = useLoad<TrainerReport>("/api/fitdesk/trainers/report?days=30");
   const [editing, setEditing] = useState<Trainer | null>(null);
-  const [member, setMember] = useState<PickedClient | null>(null);
+  const [params] = useSearchParams();
+  const [member, setMember] = useState<PickedClient | null>(() => clientFrom(params));
   const [trainerId, setTrainerId] = useState("");
   const assign = async () => {
     if (!member || !trainerId) return;
@@ -167,7 +169,8 @@ function ProgramsTab() {
   const { toast } = useToast();
   const mine = useLoad<MyClient[]>("/api/fitdesk/trainers/me/clients");
   const exercises = useLoad<Exercise[]>("/api/fitdesk/exercises");
-  const [member, setMember] = useState<PickedClient | null>(null);
+  const [params] = useSearchParams();
+  const [member, setMember] = useState<PickedClient | null>(() => clientFrom(params));
   const programs = useLoad<Program[]>(member ? `/api/fitdesk/members/${member.id}/programs` : null);
   const checkins = useLoad<Checkin[]>(member ? `/api/fitdesk/members/${member.id}/checkins` : null);
   const [ci, setCi] = useState({ weightKg: "", bodyFatPercent: "", muscleMassKg: "", restingHr: "", steps: "", notes: "" });
@@ -306,7 +309,6 @@ function Hub() {
   const [log, setLog] = useState({ patientId: "", title: "", notes: "" });
   const [sending, setSending] = useState(false);
   const [registering, setRegistering] = useState(false);
-  const [issued, setIssued] = useState<{ name: string; memberNumber: string; pin?: string } | null>(null);
   const action = useAction();
 
   const mine = clients.data ?? [];
@@ -328,10 +330,6 @@ function Hub() {
     setLog({ patientId: log.patientId, title: "", notes: "" });
     await sessions.reload();
   }, "Workout recorded");
-  const registered = async (m: { id: string; name: string }) => {
-    try { setIssued({ name: m.name, ...(await staffApi.memberCredentials(m.id, false)) }); }
-    catch (err) { toast({ title: errorText(err), variant: "destructive" }); }
-  };
 
   const input = "w-full rounded-xl border border-border bg-muted p-2 text-xs font-semibold";
   return (
@@ -404,6 +402,8 @@ function Hub() {
               <Link key={c.patientId} to={`/admin/gym/members/${c.patientId}`} className="rounded-2xl border border-border p-4 hover:border-[#82C326]">
                 <p className="text-xs font-extrabold">{c.name}</p>
                 <p className="text-[11px] text-muted-foreground">{c.memberNumber ?? "No member number"}{c.phone ? ` · ${c.phone}` : ""}</p>
+                <p className="mt-2 text-[11px] font-semibold">{c.remainingDays} day(s) left · {c.visitDays} visit day(s) · {c.completionPercent == null ? "no workouts scheduled" : `${c.completionPercent}% of workouts done`}</p>
+                <p className="text-[10px] text-muted-foreground">Visits and workouts: last 30 days</p>
               </Link>
             ))}
           </div>
@@ -430,17 +430,7 @@ function Hub() {
           <SendReport onSent={() => { setSending(false); void reports.reload(); }} />
         </DialogContent>
       </Dialog>
-      <RegisterMember open={registering} onClose={() => setRegistering(false)} onRegistered={registered} />
-      <Dialog open={!!issued} onOpenChange={(open) => !open && setIssued(null)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>{issued?.name}</DialogTitle><DialogDescription>Give the member this number and PIN now. The PIN is shown once and cannot be looked up later.</DialogDescription></DialogHeader>
-          <div className="rounded-lg bg-muted p-4 text-center">
-            <div className="text-xs text-muted-foreground">Member number {issued?.memberNumber}</div>
-            {issued?.pin && <div className="mt-1 text-3xl font-semibold tracking-[0.3em]">{issued.pin}</div>}
-          </div>
-          <Button onClick={() => setIssued(null)}>Done</Button>
-        </DialogContent>
-      </Dialog>
+      <RegisterMember open={registering} onClose={() => setRegistering(false)} onRegistered={() => void clients.reload()} />
     </>
   );
 }

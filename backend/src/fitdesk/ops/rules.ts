@@ -1,10 +1,16 @@
 /** The rules for requests, expenses and stock. Pure, so they can be tested without a database. */
 
 export const DEPARTMENTS = [
-  ["FITNESS", "Fitness & Wellness"],
-  ["SPA", "Spa & Recovery"],
+  // The services TakeHealth offers.
+  ["FITNESS", "Gym & Fitness"],
+  ["SPA", "Spa & Massage"],
+  ["SKINCARE", "Skin Care"],
   ["DENTAL", "Dental Clinic"],
+  ["ELITE_SPORT", "Elite Sport Care"],
+  ["REHAB", "Rehabilitative Care"],
   ["NUTRITION", "Nutrition & Dietetics"],
+  ["COUNSELLING", "Counselling"],
+  // The teams that serve them.
   ["FINANCE", "Finance & Accounts"],
   ["PROCUREMENT", "Procurement & Logistics"],
   ["FACILITIES", "Facilities & Maintenance"],
@@ -13,15 +19,22 @@ export const DEPARTMENTS = [
 
 /* ---------------- requests ---------------- */
 
-export const REQUEST_TYPES = ["SERVICE", "PURCHASE", "FACILITY", "HR", "OTHER"] as const;
+export const REQUEST_TYPES = ["SERVICE", "EQUIPMENT", "CONSUMABLES", "MAINTENANCE", "SOFTWARE", "PURCHASE", "FACILITY", "HR", "OTHER"] as const;
 export type RequestType = (typeof REQUEST_TYPES)[number];
-export type RequestStatus = "SUBMITTED" | "NEEDS_INFO" | "APPROVED" | "REJECTED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+export type RequestStatus = "DRAFT" | "SUBMITTED" | "IN_REVIEW" | "NEEDS_INFO" | "APPROVED" | "REJECTED" | "IN_PROGRESS" | "FULFILLED" | "COMPLETED" | "CANCELLED";
+/** Waiting for someone to decide. */
+export const AWAITING_DECISION: RequestStatus[] = ["SUBMITTED", "IN_REVIEW"];
+/** Sent and not yet finished. A draft has not been sent, so it is not open. */
+export const OPEN_STATUSES: RequestStatus[] = ["SUBMITTED", "IN_REVIEW", "NEEDS_INFO", "APPROVED", "IN_PROGRESS", "FULFILLED"];
 
 const NEXT: Record<RequestStatus, RequestStatus[]> = {
-  SUBMITTED: ["APPROVED", "REJECTED", "NEEDS_INFO", "CANCELLED"],
+  DRAFT: ["SUBMITTED", "CANCELLED"],
+  SUBMITTED: ["IN_REVIEW", "APPROVED", "REJECTED", "NEEDS_INFO", "CANCELLED"],
+  IN_REVIEW: ["APPROVED", "REJECTED", "NEEDS_INFO", "CANCELLED"],
   NEEDS_INFO: ["SUBMITTED", "CANCELLED"],
   APPROVED: ["IN_PROGRESS", "CANCELLED"],
-  IN_PROGRESS: ["COMPLETED"],
+  IN_PROGRESS: ["FULFILLED", "COMPLETED"],
+  FULFILLED: ["COMPLETED"],
   REJECTED: [],
   COMPLETED: [],
   CANCELLED: [],
@@ -29,9 +42,12 @@ const NEXT: Record<RequestStatus, RequestStatus[]> = {
 export const canMove = (from: string, to: string) => (NEXT[from as RequestStatus] ?? []).includes(to as RequestStatus);
 export const nextSteps = (from: string) => NEXT[from as RequestStatus] ?? [];
 
+export const PROCUREMENT_TYPES: string[] = ["PURCHASE", "EQUIPMENT", "CONSUMABLES"];
+export const FACILITIES_TYPES: string[] = ["FACILITY", "MAINTENANCE"];
+
 /** Whose decision a request type needs. Anything else goes to the lead of its department. */
 export const laneOf = (type: string): "procurement_reviewer" | "facilities_reviewer" | "dept_lead" =>
-  type === "PURCHASE" ? "procurement_reviewer" : type === "FACILITY" ? "facilities_reviewer" : "dept_lead";
+  PROCUREMENT_TYPES.includes(type) ? "procurement_reviewer" : FACILITIES_TYPES.includes(type) ? "facilities_reviewer" : "dept_lead";
 
 export interface Actor {
   userId: string;
@@ -57,10 +73,10 @@ export function mayMove(
   who: { isRequester: boolean; mayDecide: boolean; isAssignee: boolean },
 ): boolean {
   switch (to) {
-    case "APPROVED": case "REJECTED": case "NEEDS_INFO": return who.mayDecide;
-    case "SUBMITTED": return who.isRequester; // answering a request for more information
+    case "IN_REVIEW": case "APPROVED": case "REJECTED": case "NEEDS_INFO": return who.mayDecide;
+    case "SUBMITTED": return who.isRequester; // sending a draft, or answering a request for more information
     case "CANCELLED": return who.isRequester || who.mayDecide;
-    case "IN_PROGRESS": case "COMPLETED": return who.mayDecide || who.isAssignee;
+    case "IN_PROGRESS": case "FULFILLED": case "COMPLETED": return who.mayDecide || who.isAssignee;
     default: return false;
   }
 }

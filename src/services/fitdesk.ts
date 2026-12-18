@@ -68,6 +68,8 @@ export interface MembershipRow {
   remainingDays: number;
 }
 export interface Cycle {
+  startWeightKg: number | null;
+  endWeightKg: number | null;
   id: string;
   planName: string;
   durationDays: number;
@@ -133,7 +135,7 @@ export interface Dashboard {
   revenue: { lastMonthKobo: number; todayKobo: number; monthToDateKobo: number; yearToDateKobo: number; byMonth: { month: string; totalKobo: number }[] };
   planDistribution: { name: string; members: number }[];
   renewals: {
-    endingWithin7Days: number; endingWithin30Days: number;
+    endingWithin24Hours: number; endingWithin5Days: number; endingWithin7Days: number; endingWithin30Days: number;
     soonest: { patientId: string; name: string; phone: string | null; expiresAt: string; remainingDays: number }[];
   };
   staffAlerts: {
@@ -161,7 +163,7 @@ export interface ProgramItem {
 }
 export interface Program { id: string; name: string; goal: string | null; status: "ACTIVE" | "COMPLETED" | "ARCHIVED"; startsOn: string; endsOn: string | null; notes: string | null; items: ProgramItem[] }
 export interface Checkin { id: string; checkedOn: string; weightKg: number | null; bodyFatPercent: number | null; muscleMassKg: number | null; restingHr: number | null; steps: number | null; notes: string | null }
-export interface MyClient { patientId: string; name: string; memberNumber: string | null; phone: string | null; since: string }
+export interface MyClient { patientId: string; name: string; memberNumber: string | null; phone: string | null; since: string; remainingDays: number; visitDays: number; completionPercent: number | null }
 export interface TrainerReport {
   from: string; to: string; days: number;
   trainers: { userId: string; name: string; clients: number; activePrograms: number; scheduledSessions: number; completedSessions: number; completionPercent: number | null; clientVisits: number; checkins: number; assessmentsCompleted: number }[];
@@ -179,7 +181,7 @@ export interface AfitCapability { id: string; name: string; status: "VERIFIED" |
 export interface AfitRecord {
   id: string; importId: string; source: AfitSource; measuredAt: string; status: "PENDING_REVIEW" | "CONFIRMED" | "REJECTED";
   sourceProfile: string | null; profileMatch: string; weightKg: number | null; bodyFatPercent: number | null; muscleMassKg: number | null;
-  leanBodyMassKg: number | null; bodyWaterPercent: number | null; boneMassKg: number | null; visceralFat: number | null; bmrKcal: number | null; bmi: number | null;
+  leanBodyMassKg: number | null; bodyWaterPercent: number | null; fatMassKg: number | null; skeletalMuscleMassKg: number | null; skeletalMusclePercent: number | null; bodyWaterKg: number | null; boneMassKg: number | null; visceralFat: number | null; bmrKcal: number | null; bmi: number | null;
 }
 export interface AfitLog {
   id: string; source: AfitSource; fileName: string; outcome: string; rowsRead: number; imported: number; duplicates: number; rejected: number;
@@ -200,7 +202,7 @@ export interface StaffRow {
 export interface StaffOptions { roles: string[]; pages: string[]; defaults: Record<string, string[]> }
 export interface FoundUser { id: string; name: string; email: string; role: string | null }
 export interface StaffUpdate { role?: string; pages?: string[]; shiftStart?: string; active?: boolean; resetPin?: boolean }
-export interface StaffSaved { role: string; pages: string[]; staffCode: string | null; pin?: string }
+export interface StaffSaved { releasedClients?: number; role: string; pages: string[]; staffCode: string | null; pin?: string }
 
 export const staffApi = {
   all: () => get<StaffRow[]>("/api/fitdesk/staff/all"),

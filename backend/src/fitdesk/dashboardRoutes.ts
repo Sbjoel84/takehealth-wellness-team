@@ -4,6 +4,7 @@ import { need } from "./access.js";
 import { lagosDayRange, lagosParts } from "./lateness.js";
 import { addDays, remainingDays } from "./membership.js";
 import { departmentFigures, stockFigures } from "./ops/reportRoutes.js";
+import { AWAITING_DECISION, OPEN_STATUSES } from "./ops/rules.js";
 import { addDay } from "./schedule.js";
 
 const api = apiGroup("/api/fitdesk", "FitDesk: dashboard", "user");
@@ -76,6 +77,8 @@ api.get("/dashboard", { summary: "Gym overview: members, attendance, revenue, re
     prisma.membership.count({ where: { createdAt: { gte: monthStart } } }),
     prisma.membershipCycle.count({ where: { startsAt: { gte: monthStart } } }),
   ]);
+  const endingBy = (days: number) => prisma.membership.count({ where: { status: "ACTIVE", expiresAt: { gt: now, lte: addDays(now, days) } } });
+  const [expiring5, expiring1] = await Promise.all([endingBy(5), endingBy(1)]);
   const clockedIn = new Set(staffToday.map((a) => a.userId));
   const absent = holiday ? [] : staff.filter((s) => {
     const [h, m] = s.shiftStart.split(":").map(Number);
@@ -84,7 +87,7 @@ api.get("/dashboard", { summary: "Gym overview: members, attendance, revenue, re
 
   // Operations: everything here is counted from requests, claims, deliverables and the stock ledger.
   const [pendingRequests, claimsToReview, claimsToPay, approvedThisMonth, departments, stock] = await Promise.all([
-    prisma.opsRequest.count({ where: { status: "SUBMITTED" } }),
+    prisma.opsRequest.count({ where: { status: { in: AWAITING_DECISION } } }),
     prisma.expenseClaim.count({ where: { status: "SUBMITTED" } }),
     prisma.expenseClaim.aggregate({ where: { status: "APPROVED" }, _count: true, _sum: { amountKobo: true } }),
     prisma.expenseClaim.aggregate({ where: { status: { in: ["APPROVED", "PAID"] }, reviewedAt: { gte: monthStart } }, _sum: { amountKobo: true } }),
@@ -96,7 +99,7 @@ api.get("/dashboard", { summary: "Gym overview: members, attendance, revenue, re
   const [checkInsToday, checkOutsToday, openRequests, reportsAwaiting] = await Promise.all([
     prisma.attendance.count({ where: { kind: "MEMBER", checkInAt: todayRange } }),
     prisma.attendance.count({ where: { kind: "MEMBER", checkOutAt: todayRange } }),
-    prisma.opsRequest.count({ where: { status: { in: ["SUBMITTED", "APPROVED", "IN_PROGRESS"] } } }),
+    prisma.opsRequest.count({ where: { status: { in: OPEN_STATUSES } } }),
     prisma.deptReport.count({ where: { status: "SUBMITTED" } }),
   ]);
 
@@ -128,6 +131,8 @@ api.get("/dashboard", { summary: "Gym overview: members, attendance, revenue, re
     planDistribution: plans,
     growth: { newMembersThisMonth: newMembers, periodsStartedThisMonth: renewedCycles, activeSharePercent: active + expired ? Math.round((active / (active + expired)) * 100) : null },
     renewals: {
+      endingWithin24Hours: expiring1,
+      endingWithin5Days: expiring5,
       endingWithin7Days: expiring7,
       endingWithin30Days: expiring30,
       soonest: expiringRows.map((m) => ({

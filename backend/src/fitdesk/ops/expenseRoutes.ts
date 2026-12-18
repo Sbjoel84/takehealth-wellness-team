@@ -53,7 +53,7 @@ api.post(
         include,
       });
       await audit(tx, user, { action: "EXPENSE_SUBMITTED", entityType: "expense", entityId: row.id, detail: { amountKobo: row.amountKobo, category: row.category } });
-      await notify(tx, await peopleWith(tx, ["finance_reviewer"]), { type: "EXPENSE_SUBMITTED", title: `New expense claim: ${row.title}`, body: row.reference, link: "/admin/operations?tab=expenses" }, user.id);
+      await notify(tx, await peopleWith(tx, ["finance_reviewer"]), { type: "EXPENSE_SUBMITTED", title: `New expense claim: ${row.title}`, body: row.reference, link: "/admin/approvals?tab=expenses" }, user.id);
       return row;
     });
     return (await shape([saved]))[0];

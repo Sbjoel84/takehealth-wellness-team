@@ -18,11 +18,14 @@ const i = (min: number, max: number) => z.number().int().min(min).max(max).optio
 const score = i(0, 3);
 
 export const SECTIONS = {
-  session: z.object({ sessionDate: day.optional(), sessionType: z.enum(["INITIAL", "REVIEW", "PROGRESS"]).optional(), notes: t(1000) }).strict(),
+  session: z.object({ sessionDate: day.optional(), sessionType: z.enum(["INITIAL", "REVIEW", "PROGRESS"]).optional(), notes: t(1000),
+    nin: z.string().trim().regex(/^\d{11}$/, "A NIN is 11 digits").optional(), maritalStatus: z.enum(["SINGLE", "MARRIED", "DIVORCED", "WIDOWED", "OTHER"]).optional(),
+  }).strict(),
   parq: z.object({ answers: z.array(z.boolean()).length(PARQ_QUESTIONS.length), details: t(1000) }).strict(),
   goals: z.object({ primaryGoal: t(300), secondaryGoals: t(300), background: t(1000), injuries: t(1000), daysPerWeek: i(0, 7) }).strict(),
   vitals: z.object({
     heightCm: n(50, 260), weightKg: n(10, 500), restingHr: n(20, 250), bpSystolic: n(50, 260), bpDiastolic: n(30, 160), waistCm: n(20, 300), hipCm: n(20, 300),
+    spo2Percent: n(50, 100), temperatureC: n(30, 45),
   }).strict(),
   composition: z.object({
     bodyFatPercent: n(1, 75), muscleMassKg: n(1, 200), visceralFat: n(0, 60), bodyWaterPercent: n(20, 80), boneMassKg: n(0.5, 10), bmrKcal: n(500, 5000),
@@ -35,11 +38,11 @@ export const SECTIONS = {
   flexibility: z.object({ sitAndReachCm: n(-50, 80), shoulderMobility: t(300), hipMobility: t(300), notes: t(1000) }).strict(),
   strength: z.object({ pushUps: i(0, 500), plankSeconds: i(0, 3600), gripKg: n(0, 150), squatReps: i(0, 500), notes: t(1000) }).strict(),
   cardio: z.object({
-    test: z.enum(["STEP_TEST", "TWELVE_MIN_RUN", "ONE_POINT_FIVE_MILE", "SIX_MIN_WALK", "OTHER"]).optional(),
+    test: z.enum(["STEP_TEST", "TWELVE_MIN_RUN", "ONE_POINT_FIVE_MILE", "SIX_MIN_WALK", "ROCKPORT_WALK", "SUBMAX", "OTHER"]).optional(),
     result: n(0, 100_000), unit: t(20), recoveryHr: n(20, 250), notes: t(1000),
   }).strict(),
   power: z.object({ verticalJumpCm: n(0, 200), broadJumpCm: n(0, 500), sprintSeconds: n(0.5, 60), agilitySeconds: n(1, 120), notes: t(1000) }).strict(),
-  summary: z.object({ summary: t(2000), riskNotes: t(2000), recommendations: t(2000) }).strict(),
+  summary: z.object({ summary: t(2000), riskNotes: t(2000), recommendations: t(2000), retestDate: day.optional() }).strict(),
   consent: z.object({ consentGiven: z.boolean(), clientSignature: t(120), assessorSignature: t(120) }).strict(),
 } as const;
 export type SectionName = keyof typeof SECTIONS;
@@ -50,6 +53,8 @@ type Data = Partial<Record<SectionName, Record<string, unknown>>>;
 
 export const bmi = (heightCm?: number, weightKg?: number) =>
   heightCm && weightKg ? Math.round((weightKg / (heightCm / 100) ** 2) * 10) / 10 : null;
+
+export const waistHip = (waistCm?: number, hipCm?: number) => (waistCm && hipCm ? Math.round((waistCm / hipCm) * 100) / 100 : null);
 
 export const parqFlagged = (answers?: unknown): boolean => Array.isArray(answers) && answers.some((a) => a === true);
 
@@ -71,10 +76,10 @@ export function problemsBeforeCompleting(data: Data): string[] {
 
 /** The headline numbers of one assessment, for history and the member's own view. */
 export function headline(data: Data) {
-  const v = (data.vitals ?? {}) as { heightCm?: number; weightKg?: number; restingHr?: number; waistCm?: number };
+  const v = (data.vitals ?? {}) as { heightCm?: number; weightKg?: number; restingHr?: number; waistCm?: number; hipCm?: number };
   const c = (data.composition ?? {}) as { bodyFatPercent?: number; muscleMassKg?: number; visceralFat?: number };
   return {
-    weightKg: v.weightKg ?? null, heightCm: v.heightCm ?? null, bmi: bmi(v.heightCm, v.weightKg), restingHr: v.restingHr ?? null, waistCm: v.waistCm ?? null,
+    weightKg: v.weightKg ?? null, heightCm: v.heightCm ?? null, bmi: bmi(v.heightCm, v.weightKg), restingHr: v.restingHr ?? null, waistCm: v.waistCm ?? null, waistHipRatio: waistHip(v.waistCm, v.hipCm),
     bodyFatPercent: c.bodyFatPercent ?? null, muscleMassKg: c.muscleMassKg ?? null, visceralFat: c.visceralFat ?? null,
   };
 }

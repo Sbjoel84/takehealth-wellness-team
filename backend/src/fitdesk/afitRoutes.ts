@@ -25,6 +25,7 @@ const importBody = z.object({
 const view = (r: AfitRecord) => ({
   id: r.id, importId: r.importId, source: r.source, measuredAt: r.measuredAt, status: r.status, sourceProfile: r.sourceProfile, profileMatch: r.profileMatch,
   weightKg: r.weightKg, bodyFatPercent: r.bodyFatPercent, muscleMassKg: r.muscleMassKg, leanBodyMassKg: r.leanBodyMassKg, bodyWaterPercent: r.bodyWaterPercent,
+  fatMassKg: r.fatMassKg, skeletalMuscleMassKg: r.skeletalMuscleMassKg, skeletalMusclePercent: r.skeletalMusclePercent, bodyWaterKg: r.bodyWaterKg,
   boneMassKg: r.boneMassKg, visceralFat: r.visceralFat, bmrKcal: r.bmrKcal, bmi: r.bmi, reviewedAt: r.reviewedAt, reviewNote: r.reviewNote,
 });
 
