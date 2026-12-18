@@ -161,7 +161,7 @@ const Login = () => {
 
           <p className="text-center text-muted-foreground mt-8">
             Don't have an account?{" "}
-            <Link to="/register" className="text-primary font-medium hover:underline">
+            <Link to="/signup" className="text-primary font-medium hover:underline">
               Create one
             </Link>
           </p>

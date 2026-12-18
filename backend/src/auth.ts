@@ -1,10 +1,12 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { bearer } from "better-auth/plugins/bearer";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { prisma } from "./db.js";
 import { allowedOrigins, MOBILE_APP_ORIGIN } from "./lib/origins.js";
 import { CLIENT_IP_HEADERS } from "./lib/rateLimit.js";
+import { awaitingApproval } from "./lib/staffRequests.js";
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: "postgresql" }),
@@ -19,6 +21,10 @@ export const auth = betterAuth({
     session: {
       create: {
         before: async (session, ctx) => {
+          // Staff who signed up themselves cannot sign in until an administrator approves them.
+          if (await awaitingApproval(session.userId)) {
+            throw new APIError("FORBIDDEN", { code: "AWAITING_APPROVAL", message: "Your staff account is waiting for an administrator to approve it." });
+          }
           if (!ctx?.path?.startsWith("/callback")) return;
           const user = await prisma.user.findUnique({ where: { id: session.userId }, select: { twoFactorEnabled: true } });
           if (user?.twoFactorEnabled) return false;

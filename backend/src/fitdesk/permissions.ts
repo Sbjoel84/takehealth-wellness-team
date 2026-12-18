@@ -1,6 +1,6 @@
 /**
- * FitDesk roles and page permissions. Deny by default: a person gets a page only from
- * their role's defaults or from pages a super admin assigned to them.
+ * FitDesk roles and page permissions. Deny by default: staff get a page only when a super
+ * admin ticked it for a department they are in. Super admins hold every page.
  *
  * TakeHealth's own roles map in without a second account system: ADMIN is a super_admin,
  * STAFF_ADMIN an org_admin. Everyone else's FitDesk role comes from a FitdeskAssignment row.
@@ -77,7 +77,9 @@ export const isPage = (value: string): value is Page => (PAGES as readonly strin
 interface Account {
   /** TakeHealth's own role on the user row. */
   role: string;
-  assignment?: { role: string; pages: string[]; active: boolean } | null;
+  assignment?: { role: string; active: boolean } | null;
+  /** Pages of every active department the person is in. */
+  departmentPages?: string[];
   isMember?: boolean;
 }
 
@@ -86,14 +88,15 @@ export interface Access {
   pages: Page[];
 }
 
-export function resolveAccess({ role, assignment, isMember }: Account): Access {
+export function resolveAccess({ role, assignment, departmentPages = [], isMember }: Account): Access {
   if (role === "ADMIN") return { role: "super_admin", pages: ALL };
-  if (role === "STAFF_ADMIN" && !assignment?.active) return { role: "org_admin", pages: ORGANISATION };
-  if (assignment?.active && isRole(assignment.role)) {
-    // Granted pages never go beyond what the role could hold: roles.manage stays with super admins.
-    const granted = assignment.pages.filter(isPage).filter((p) => p !== "roles.manage" || assignment.role === "super_admin");
-    return { role: assignment.role, pages: [...new Set([...DEFAULT_PAGES[assignment.role], ...granted])] };
-  }
+  const assigned = assignment?.active && isRole(assignment.role) ? assignment.role : null;
+  if (assigned === "super_admin") return { role: assigned, pages: ALL };
+  // A department can never hand out roles.manage: that stays with super admins.
+  const own = assigned ? departmentPages.filter(isPage).filter((p) => p !== "roles.manage") : [];
+  // TakeHealth's own staff admins run the organisation whether or not they are in a department.
+  if (role === "STAFF_ADMIN") return { role: assigned ?? "org_admin", pages: [...new Set([...ORGANISATION, ...own])] };
+  if (assigned) return { role: assigned, pages: [...new Set(own)] };
   if (isMember) return { role: "member", pages: [] };
   return { role: null, pages: [] };
 }

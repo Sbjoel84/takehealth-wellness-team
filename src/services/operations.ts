@@ -2,7 +2,7 @@ import { get } from "./ecosystem";
 import { getToken } from "./api";
 import { serverBase } from "./server";
 
-export interface Dept { description: string | null; monthlyBudgetKobo: number | null; spentThisMonthKobo: number; id: string; code: string; name: string; active: boolean; headcount: number; leads: { userId: string; name: string | null }[] }
+export interface Dept { description: string | null; monthlyBudgetKobo: number | null; spentThisMonthKobo: number; id: string; code: string; name: string; active: boolean; pages: string[]; headcount: number; leads: { userId: string; name: string | null }[] }
 export interface Staff { userId: string; name: string; role: string }
 export interface Req {
   id: string; reference: string; department: string; departmentId: string; type: string; title: string; description: string | null; priority: string;

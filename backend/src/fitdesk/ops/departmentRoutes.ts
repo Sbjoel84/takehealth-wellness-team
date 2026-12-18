@@ -3,6 +3,8 @@ import { prisma } from "../../db.js";
 import { audit, lock } from "../../lib/audit.js";
 import { apiGroup, day, filled, HttpError, kobo, text } from "../../lib/http.js";
 import { lagosParts } from "../lateness.js";
+import { need } from "../access.js";
+import { isPage } from "../permissions.js";
 import { asDate, asDay, namesOf, opsActor } from "./common.js";
 import { activeStaff, notify } from "./notify.js";
 import { canMoveDeliverable, isOverdue } from "./rules.js";
@@ -34,7 +36,7 @@ api.get("/departments", { summary: "Departments with their leads and headcount" 
   const sums = await prisma.expenseClaim.groupBy({ by: ["departmentId"], where: { status: { in: ["APPROVED", "PAID"] }, incurredOn: { gte: asDate(`${lagosParts(new Date()).day.slice(0, 7)}-01`) } }, _sum: { amountKobo: true } });
   const spent = new Map(sums.map((x) => [x.departmentId, x._sum.amountKobo ?? 0]));
   return rows.map((d) => ({
-    id: d.id, code: d.code, name: d.name, active: d.active, headcount: d.members.length, description: d.description, monthlyBudgetKobo: d.monthlyBudgetKobo, spentThisMonthKobo: spent.get(d.id) ?? 0,
+    id: d.id, code: d.code, name: d.name, active: d.active, pages: d.pages, headcount: d.members.length, description: d.description, monthlyBudgetKobo: d.monthlyBudgetKobo, spentThisMonthKobo: spent.get(d.id) ?? 0,
     leads: d.members.filter((m) => m.isLead).map((m) => ({ userId: m.userId, name: name(m.userId) })),
   }));
 });
@@ -59,6 +61,24 @@ api.patch("/departments/:id", { summary: "Set a department's description and mon
   return { success: true };
 });
 
+api.put("/departments/:id/pages", { summary: "Choose the pages everyone in a department may open", body: z.object({ pages: z.array(z.string()).max(50) }) }, async ({ user, params, body }) => {
+  await need(user, "roles.manage");
+  if (body.pages.some((p) => !isPage(p) || p === "roles.manage")) throw new HttpError(400, "A department cannot be given that page.");
+  const pages = [...new Set(body.pages)];
+  return prisma.$transaction(async (tx) => {
+    await tx.department.update({ where: { id: params.id }, data: { pages } });
+    await audit(tx, user, { action: "DEPARTMENT_PAGES_SET", entityType: "department", entityId: params.id, detail: { pages } });
+    return { pages };
+  });
+});
+
+/** Joining a department that grants pages grants access, so only a super admin may change who is in it. */
+async function guardMembership(user: Parameters<typeof need>[0], departmentId: string) {
+  await opsActor(user, ["departments.manage"]);
+  const dept = await prisma.department.findUnique({ where: { id: departmentId }, select: { pages: true } });
+  if (dept?.pages.length) await need(user, "roles.manage");
+}
+
 api.get("/departments/:id/members", { summary: "People in a department" }, async ({ user, params }) => {
   const { actor } = await opsActor(user, ["departments.manage", "requests.approve"]);
   if (!actor.isManager && !actor.leadOf.includes(params.id)) throw new HttpError(403, "You do not have access to this.", "FORBIDDEN");
@@ -73,7 +93,7 @@ api.put(
   "/departments/:id/members/:userId",
   { summary: "Put someone in a department, as a lead or as staff", body: z.object({ isLead: z.boolean().default(false) }) },
   async ({ user, params, body }) => {
-    await opsActor(user, ["departments.manage"]);
+    await guardMembership(user, params.id);
     const staff = await prisma.fitdeskAssignment.findFirst({ where: { userId: params.userId, active: true } });
     if (!staff) throw new HttpError(400, "That person is not active FitDesk staff.");
     return prisma.$transaction(async (tx) => {
@@ -91,7 +111,7 @@ api.put(
 );
 
 api.delete("/departments/:id/members/:userId", { summary: "Take someone out of a department" }, async ({ user, params }) => {
-  await opsActor(user, ["departments.manage"]);
+  await guardMembership(user, params.id);
   const { count } = await prisma.departmentMember.deleteMany({ where: { departmentId: params.id, userId: params.userId } });
   if (count) await audit(prisma, user, { action: "DEPARTMENT_MEMBER_REMOVED", entityType: "department", entityId: params.id, detail: { userId: params.userId } });
   return { success: true };

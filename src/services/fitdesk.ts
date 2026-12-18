@@ -1,4 +1,4 @@
-import { get, post, put } from "./ecosystem";
+import { get, post, put, remove, words } from "./ecosystem";
 
 export interface FitdeskMe {
   role: string | null;
@@ -198,17 +198,27 @@ export const AFIT_SOURCES: [AfitSource, string][] = [["AFIT_CSV", "AFit CSV file
 export interface StaffRow {
   userId: string; name: string; email: string; role: string; pages: string[];
   active: boolean; shiftStart: string | null; staffCode: string | null; hasPin: boolean;
+  departments: { id: string; name: string }[];
 }
 export interface StaffOptions { roles: string[]; pages: string[]; defaults: Record<string, string[]> }
 export interface FoundUser { id: string; name: string; email: string; role: string | null }
-export interface StaffUpdate { role?: string; pages?: string[]; shiftStart?: string; active?: boolean; resetPin?: boolean }
-export interface StaffSaved { releasedClients?: number; role: string; pages: string[]; staffCode: string | null; pin?: string }
+export interface StaffUpdate { role?: string; shiftStart?: string; active?: boolean; resetPin?: boolean }
+export interface StaffSaved { releasedClients?: number; role: string; staffCode: string | null; pin?: string }
+
+const ROLE_NAMES: Record<string, string> = {
+  super_admin: "Super Admin", org_admin: "Organisation Admin", gym_admin: "Gym Manager", receptionist: "Receptionist", trainer: "Coach / Personal Trainer",
+  dept_lead: "Department Lead", dept_staff: "Department Staff", ordinary_staff: "Staff", finance_reviewer: "Finance Reviewer",
+  procurement_reviewer: "Procurement Reviewer", facilities_reviewer: "Facilities Reviewer", member: "Member",
+};
+export const roleName = (r: string) => ROLE_NAMES[r] ?? words(r);
 
 export const staffApi = {
   all: () => get<StaffRow[]>("/api/fitdesk/staff/all"),
   options: () => get<StaffOptions>("/api/fitdesk/staff/options"),
   find: (search: string) => get<FoundUser[]>(`/api/fitdesk/users?search=${encodeURIComponent(search)}`),
   update: (userId: string, body: StaffUpdate) => put<StaffSaved>(`/api/fitdesk/staff/${userId}`, body),
+  register: (body: { name: string; email: string; password: string }) => post<{ requested: boolean }>("/api/fitdesk/staff/register", body),
+  decline: (userId: string) => remove(`/api/fitdesk/staff/requests/${userId}`),
   create: (body: { name: string; email: string; password: string; role: string; shiftStart?: string }) =>
     post<{ userId: string; role: string; staffCode: string; pin: string }>("/api/fitdesk/staff/accounts", body),
   memberCredentials: (patientId: string, resetPin: boolean) =>

@@ -52,6 +52,7 @@ const Contact = soon(() => import("./pages/Contact"));
 const Health360 = soon(() => import("./pages/Health360"));
 const Login = soon(() => import("./pages/Login"));
 const Register = soon(() => import("./pages/Register"));
+const SignUp = soon(() => import("./pages/SignUp"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Gate = lazy(() => import("./pages/fitdesk/Gate"));
@@ -133,6 +134,8 @@ const App = () => {
         <Route path="/health360" element={<Health360 />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/signup" element={<SignUp />} />
+        <Route path="/signup" element={<SignUp />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/faqs" element={<FAQs />} />
@@ -145,6 +148,7 @@ const App = () => {
         <Route path="/fitdesk" element={<Gate />} />
         <Route path="/fitdesk/station" element={<Station />} />
         <Route path="/fitdesk/login" element={<FitdeskLogin />} />
+        <Route path="/fitdesk/register" element={<SignUp staffOnly />} />
         <Route path="/gate-checkin" element={<GateCheckin />} />
 
         {/* Facility marketplace: public */}

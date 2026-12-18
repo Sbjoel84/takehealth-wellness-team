@@ -78,6 +78,7 @@ export default function FitdeskLogin() {
           <Link to="/forgot-password" className="hover:text-white">Forgot password?</Link>
           <Link to="/fitdesk" className="hover:text-white">Back to the gate</Link>
         </div>
+        <p className="text-center text-sm text-slate-400">New staff? <Link to="/fitdesk/register" className="font-bold text-[#8CE024] hover:underline">Create an account</Link></p>
       </form>
     </div>
   );

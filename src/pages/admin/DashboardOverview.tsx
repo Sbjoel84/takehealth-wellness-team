@@ -33,6 +33,7 @@ import {
 import { dashboardService } from "../../services/dashboardService";
 import { DashboardOverview as DashboardOverviewType, Appointment, Patient } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
+import { StaffList } from "@/components/fitdesk/StaffList";
 
 interface StatsCardProps {
   title: string;
@@ -356,6 +357,8 @@ const DashboardOverview = () => {
           </CardContent>
         </Card>
       </div>
+
+      <StaffList />
 
       {/* Service Management */}
       <Card>

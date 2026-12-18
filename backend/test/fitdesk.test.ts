@@ -21,7 +21,9 @@ const ops = await import("../src/fitdesk/ops/rules.js");
 const { windowFor } = await import("../src/fitdesk/ops/reportRoutes.js");
 const { currentStreak, longestStreak, achievements, heatmap, hourly, lagosStamp } = await import("../src/fitdesk/insights.js");
 const { signedChange } = await import("../src/fitdesk/ops/rules.js");
-const { resolveAccess, can, ROLES } = await import("../src/fitdesk/permissions.js");
+const { resolveAccess, can, ROLES, DEFAULT_PAGES, isRole } = await import("../src/fitdesk/permissions.js");
+/** Someone whose department was given the usual pages of their role. */
+const staffAs = (role: string) => resolveAccess({ role: "STAFF", assignment: { role, active: true }, departmentPages: isRole(role) ? DEFAULT_PAGES[role] : [] });
 
 describe("permissions", () => {
   it("denies by default", () => {
@@ -35,21 +37,26 @@ describe("permissions", () => {
     assert.ok(!can(resolveAccess({ role: "STAFF_ADMIN" }), "roles.manage"));
   });
   it("lets a receptionist run the kiosk but not manage roles", () => {
-    const a = resolveAccess({ role: "STAFF", assignment: { role: "receptionist", pages: [], active: true } });
+    const a = staffAs("receptionist");
     assert.ok(can(a, "attendance.kiosk") && !can(a, "roles.manage") && !can(a, "staff.manage"));
   });
   it("never lets a granted page escalate to roles.manage", () => {
-    const a = resolveAccess({ role: "STAFF", assignment: { role: "gym_admin", pages: ["roles.manage"], active: true } });
+    const a = resolveAccess({ role: "STAFF", assignment: { role: "gym_admin", active: true }, departmentPages: ["roles.manage"] });
     assert.ok(!can(a, "roles.manage"));
   });
   it("an inactive assignment gives nothing", () => {
-    const a = resolveAccess({ role: "STAFF", assignment: { role: "gym_admin", pages: [], active: false } });
+    const a = resolveAccess({ role: "STAFF", assignment: { role: "gym_admin", active: false }, departmentPages: ["dashboard.view"] });
     assert.deepEqual(a.pages, []);
   });
   it("keeps the dashboard to management", () => {
-    const has = (role: string) => can(resolveAccess({ role: "STAFF", assignment: { role, pages: [], active: true } }), "dashboard.view");
+    const has = (role: string) => can(staffAs(role), "dashboard.view");
     assert.ok(has("gym_admin") && has("org_admin") && has("super_admin"));
     assert.ok(!has("receptionist") && !has("trainer") && !has("member"));
+  });
+  it("gives staff only their departments' pages, whatever their role", () => {
+    const manager = { role: "gym_admin", active: true };
+    assert.deepEqual(resolveAccess({ role: "STAFF", assignment: manager }).pages, []);
+    assert.deepEqual(resolveAccess({ role: "STAFF", assignment: manager, departmentPages: ["inventory.view", "inventory.view"] }).pages, ["inventory.view"]);
   });
   it("has the 12 roles", () => assert.equal(ROLES.length, 12));
 });
@@ -127,7 +134,7 @@ describe("health records", () => {
     assert.deepEqual(problemsBeforeCompleting({ ...flagged, summary: { summary: "x", riskNotes: "Advised to see a doctor" } }), []);
   });
   it("keeps health records from org admins by default, and from receptionists", () => {
-    const has = (role: string, page: "assessments.view" | "assessments.write") => can(resolveAccess({ role: "STAFF", assignment: { role, pages: [], active: true } }), page);
+    const has = (role: string, page: "assessments.view" | "assessments.write") => can(staffAs(role), page);
     assert.ok(has("trainer", "assessments.write") && has("gym_admin", "assessments.view") && has("super_admin", "assessments.view"));
     assert.ok(!has("org_admin", "assessments.view") && !has("receptionist", "assessments.view") && !has("member", "assessments.view"));
     assert.ok(!can(resolveAccess({ role: "STAFF_ADMIN" }), "assessments.view"));
@@ -152,9 +159,9 @@ describe("workout schedule", () => {
     assert.equal(scheduledCount(items, "2026-03-03", "2026-03-29"), 4);
   });
   it("gives trainers workouts but not the manager permissions", () => {
-    const t = resolveAccess({ role: "STAFF", assignment: { role: "trainer", pages: [], active: true } });
+    const t = staffAs("trainer");
     assert.ok(can(t, "workouts.write") && !can(t, "trainers.manage") && !can(t, "trainers.report"));
-    assert.ok(can(resolveAccess({ role: "STAFF", assignment: { role: "gym_admin", pages: [], active: true } }), "trainers.manage"));
+    assert.ok(can(staffAs("gym_admin"), "trainers.manage"));
   });
 });
 
@@ -239,7 +246,7 @@ describe("whose reading it is", () => {
     assert.equal(initialStatus(false, "CHOSEN"), "PENDING_REVIEW");
   });
   it("keeps AFit imports from org admins and receptionists", () => {
-    const has = (role: string) => can(resolveAccess({ role: "STAFF", assignment: { role, pages: [], active: true } }), "afit.manage");
+    const has = (role: string) => can(staffAs(role), "afit.manage");
     assert.ok(has("trainer") && has("gym_admin") && has("super_admin"));
     assert.ok(!has("org_admin") && !has("receptionist") && !has("member"));
   });
@@ -320,7 +327,7 @@ describe("requests, approvals and expenses", () => {
     assert.deepEqual(windowFor("monthly", "2026-12-31"), { from: "2026-12-01", to: "2026-12-31" });
   });
   it("gives the review roles to the right people", () => {
-    const pages = (role: string) => resolveAccess({ role: "STAFF", assignment: { role, pages: [], active: true } }).pages;
+    const pages = (role: string) => staffAs(role).pages;
     assert.ok(pages("finance_reviewer").includes("expenses.review") && !pages("finance_reviewer").includes("inventory.manage"));
     assert.ok(pages("procurement_reviewer").includes("inventory.manage") && !pages("procurement_reviewer").includes("expenses.review"));
     assert.ok(pages("ordinary_staff").includes("requests.create") && !pages("ordinary_staff").includes("requests.approve"));
@@ -389,7 +396,7 @@ describe("journey figures", () => {
     assert.equal(hourly([lateSunday])[0], 1);
   });
   it("gives announcement and report pages to the right roles", () => {
-    const pages = (role: string) => resolveAccess({ role: "STAFF", assignment: { role, pages: [], active: true } }).pages;
+    const pages = (role: string) => staffAs(role).pages;
     assert.ok(pages("gym_admin").includes("announcements.publish"));
     assert.ok(!pages("receptionist").includes("announcements.publish"));
     assert.ok(pages("trainer").includes("reports.submit"));

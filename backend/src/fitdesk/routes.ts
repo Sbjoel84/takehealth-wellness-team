@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { audit } from "../lib/audit.js";
+import { registrationLimit } from "../lib/rateLimit.js";
+import { awaitingApproval, STAFF_REQUESTED } from "../lib/staffRequests.js";
 import { createAccount, hashPassword, MAX_PASSWORD } from "../lib/accounts.js";
 import { apiGroup, day, filled, HttpError, meta, paging, skipTake, type Actor } from "../lib/http.js";
 import { findByCode, punch, spendPass, type Method } from "./attendance.js";
@@ -9,7 +11,7 @@ import { gateToken, newCode, passToken, verifyGateToken, type Subject } from "./
 import { freshPin } from "./pins.js";
 import { lagosDayRange, lagosParts } from "./lateness.js";
 import { accessOf, need } from "./access.js";
-import { can, DEFAULT_PAGES, isPage, isRole, PAGES, ROLES } from "./permissions.js";
+import { can, DEFAULT_PAGES, isRole, PAGES, resolveAccess, ROLES } from "./permissions.js";
 
 const api = apiGroup("/api/fitdesk", "FitDesk", "user");
 
@@ -168,10 +170,9 @@ api.put(
 api.put(
   "/staff/:userId",
   {
-    summary: "Set a staff member's FitDesk role, pages, shift, staff code and PIN",
+    summary: "Set a staff member's FitDesk role, shift, staff code and PIN",
     body: z.object({
       role: z.string().optional(),
-      pages: z.array(z.string()).max(50).optional(),
       shiftStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 08:00").optional(),
       active: z.boolean().optional(),
       resetPin: z.boolean().default(false),
@@ -179,12 +180,11 @@ api.put(
   },
   async ({ user, params, body }) => {
     const { access } = await need(user, "staff.manage");
-    const touchesRoles = body.role !== undefined || body.pages !== undefined || body.active !== undefined;
+    const touchesRoles = body.role !== undefined || body.active !== undefined;
     if (touchesRoles && !can(access, "roles.manage")) {
-      throw new HttpError(403, "Only a super admin can change roles and pages.", "FORBIDDEN");
+      throw new HttpError(403, "Only a super admin can change roles.", "FORBIDDEN");
     }
     if (body.role !== undefined && !isRole(body.role)) throw new HttpError(400, "Unknown role.");
-    if (body.pages?.some((p) => !isPage(p))) throw new HttpError(400, "Unknown page.");
     const target = await prisma.user.findUnique({ where: { id: params.userId }, include: { fitdeskAssignment: true } });
     if (!target) throw new HttpError(404, "User not found.");
     if (target.id === user.id && body.active === false) throw new HttpError(400, "You cannot deactivate yourself.");
@@ -194,7 +194,6 @@ api.put(
     const fresh = body.resetPin || !existing?.pinHash ? await freshPin() : null;
     const data = {
       ...(body.role !== undefined && { role: body.role }),
-      ...(body.pages !== undefined && { pages: body.pages }),
       ...(body.shiftStart !== undefined && { shiftStart: body.shiftStart }),
       ...(body.active !== undefined && { active: body.active }),
       ...(fresh && { pinHash: fresh.hash }),
@@ -210,7 +209,7 @@ api.put(
         action: "FITDESK_ACCESS_CHANGED",
         entityType: "user",
         entityId: target.id,
-        detail: { role: row.role, pages: row.pages, active: row.active, pinReset: !!fresh, before: existing ? { role: existing.role, pages: existing.pages, active: existing.active } : null },
+        detail: { role: row.role, active: row.active, pinReset: !!fresh, before: existing ? { role: existing.role, active: existing.active } : null },
       });
       // Someone who can no longer train must not stay anyone's trainer. The history is kept.
       let released = 0;
@@ -220,22 +219,25 @@ api.put(
       }
       return { ...(await tx.fitdeskAssignment.findUniqueOrThrow({ where: { userId: target.id } })), released };
     });
-    return { releasedClients: saved.released, role: saved.role, pages: saved.pages, active: saved.active, shiftStart: saved.shiftStart, staffCode: saved.staffCode, ...(fresh && { pin: fresh.pin }) };
+    return { releasedClients: saved.released, role: saved.role, active: saved.active, shiftStart: saved.shiftStart, staffCode: saved.staffCode, ...(fresh && { pin: fresh.pin }) };
   },
 );
 
-api.get("/staff/all", { summary: "Everyone with a FitDesk role, with their pages, shift and staff code" }, async ({ user }) => {
+api.get("/staff/all", { summary: "Everyone with a FitDesk role, with their departments, pages, shift and staff code" }, async ({ user }) => {
   await need(user, "staff.manage");
   const rows = await prisma.fitdeskAssignment.findMany({
-    include: { user: { select: { name: true, email: true } } },
+    include: { user: { select: { name: true, email: true, role: true } } },
     orderBy: { user: { name: "asc" } },
   });
+  const joined = await prisma.departmentMember.findMany({ where: { userId: { in: rows.map((s) => s.userId) } }, include: { department: true } });
+  const departmentsOf = (userId: string) => joined.filter((m) => m.userId === userId).map((m) => m.department);
   return rows.map((s) => ({
     userId: s.userId,
     name: s.user.name,
     email: s.user.email,
     role: s.role,
-    pages: s.pages,
+    pages: resolveAccess({ role: s.user.role, assignment: s, departmentPages: departmentsOf(s.userId).filter((d) => d.active).flatMap((d) => d.pages) }).pages,
+    departments: departmentsOf(s.userId).map((d) => ({ id: d.id, name: d.name })),
     active: s.active,
     shiftStart: s.shiftStart,
     staffCode: s.staffCode,
@@ -300,5 +302,69 @@ api.post(
     return { userId: created.id, role: row.role, staffCode: row.staffCode, pin: fresh.pin };
   },
 );
+
+/* ---------------- staff who sign up themselves ---------------- */
+
+api.router.use("/staff/register", registrationLimit());
+
+api.post(
+  "/staff/register",
+  {
+    summary: "Ask for a staff account. It cannot sign in until a super admin approves it",
+    access: "public",
+    status: 201,
+    body: z.object({
+      name: z.string().trim().min(2).max(120),
+      email: z.string().trim().toLowerCase().email().max(200),
+      password: z.string().min(12, "Use at least 12 characters").max(MAX_PASSWORD),
+    }),
+  },
+  async ({ body }) => {
+    // Nobody may take an email that is already on a login, a registration or a client's record.
+    const [user, registration, patient] = await Promise.all([
+      prisma.user.findUnique({ where: { email: body.email }, select: { id: true } }),
+      prisma.clientRegistration.findFirst({ where: { email: body.email }, select: { id: true } }),
+      prisma.patient.findFirst({ where: { email: body.email }, select: { id: true } }),
+    ]);
+    if (user || registration || patient) {
+      throw new HttpError(409, "This email is already registered with TakeHealth. Sign in, or ask an administrator to add you as staff.", "EMAIL_TAKEN");
+    }
+    // Made without a session, so signing up never signs anyone in.
+    const created = await createAccount({ name: body.name, email: body.email, passwordHash: await hashPassword(body.password) });
+    try {
+      await prisma.$transaction(async (tx) => {
+        // Nothing has proved they own this address.
+        await tx.user.update({ where: { id: created.id }, data: { emailVerified: false } });
+        await audit(tx, { id: created.id, name: body.name }, { action: STAFF_REQUESTED, entityType: "user", entityId: created.id });
+      });
+    } catch (err) {
+      // Without this record no super admin would see the request, so undo the login.
+      await prisma.user.delete({ where: { id: created.id } }).catch(() => undefined);
+      throw err;
+    }
+    return { requested: true };
+  },
+);
+
+api.get("/staff/requests", { summary: "People who asked for a staff account and have no role yet" }, async ({ user }) => {
+  await need(user, "roles.manage");
+  const asked = await prisma.auditLog.findMany({ where: { action: STAFF_REQUESTED }, select: { entityId: true }, orderBy: { createdAt: "desc" }, take: 200 });
+  const rows = await prisma.user.findMany({
+    where: { id: { in: asked.map((a) => a.entityId) }, fitdeskAssignment: null },
+    select: { id: true, name: true, email: true },
+    orderBy: { name: "asc" },
+  });
+  return rows.map((u) => ({ ...u, role: null }));
+});
+
+api.delete("/staff/requests/:userId", { summary: "Decline a staff sign-up and remove its login" }, async ({ user, params }) => {
+  await need(user, "roles.manage");
+  // Only an account still waiting can be removed this way, never a client or an approved person.
+  if (!(await awaitingApproval(params.userId))) throw new HttpError(404, "There is no request waiting for this person.");
+  await prisma.$transaction(async (tx) => {
+    const gone = await tx.user.delete({ where: { id: params.userId }, select: { email: true } });
+    await audit(tx, user, { action: "STAFF_ACCESS_DECLINED", entityType: "user", entityId: params.userId, detail: { email: gone.email } });
+  });
+});
 
 export default api.router;

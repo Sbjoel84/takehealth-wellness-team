@@ -5,6 +5,7 @@ DELETE /api/fitdesk/departments/{id}/members/{userId}
 DELETE /api/fitdesk/holidays/{day}
 DELETE /api/fitdesk/members/{patientId}/trainer
 DELETE /api/fitdesk/programs/{id}/items/{itemId}
+DELETE /api/fitdesk/staff/requests/{userId}
 DELETE /api/health-service-providers/{id}
 DELETE /api/partner/facilities/{id}/staff/{staffId}
 GET /api/account/export
@@ -109,6 +110,7 @@ GET /api/fitdesk/sessions
 GET /api/fitdesk/staff
 GET /api/fitdesk/staff/all
 GET /api/fitdesk/staff/options
+GET /api/fitdesk/staff/requests
 GET /api/fitdesk/trainers
 GET /api/fitdesk/trainers/me/clients
 GET /api/fitdesk/trainers/report
@@ -245,6 +247,7 @@ POST /api/fitdesk/requests
 POST /api/fitdesk/requests/{id}/comments
 POST /api/fitdesk/requests/{id}/transition
 POST /api/fitdesk/staff/accounts
+POST /api/fitdesk/staff/register
 POST /api/health-service-providers
 POST /api/partner/account
 POST /api/partner/facilities
@@ -281,6 +284,7 @@ PUT /api/admin/settings/{key}
 PUT /api/client/insurance
 PUT /api/fitdesk/assessments/{id}/sections/{section}
 PUT /api/fitdesk/departments/{id}/members/{userId}
+PUT /api/fitdesk/departments/{id}/pages
 PUT /api/fitdesk/holidays/{day}
 PUT /api/fitdesk/members/{patientId}/credentials
 PUT /api/fitdesk/members/{patientId}/profile

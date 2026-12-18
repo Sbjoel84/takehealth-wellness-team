@@ -10,8 +10,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useLoad } from "@/hooks/useLoad";
 import { useStaffAccess } from "@/hooks/useStaffAccess";
 import { useToast } from "@/hooks/use-toast";
-import { errorText, post, put, query, words, type AuditEntry, type Meta } from "@/services/ecosystem";
-import { staffApi, type FoundUser, type StaffOptions, type StaffRow } from "@/services/fitdesk";
+import { errorText, post, put, query, remove, words, type AuditEntry, type Meta } from "@/services/ecosystem";
+import { roleName, staffApi, type FoundUser, type StaffOptions, type StaffRow } from "@/services/fitdesk";
 import type { Announcement } from "@/services/gym";
 import type { Dept } from "@/services/operations";
 import { Circulars } from "./Announcements";
@@ -36,15 +36,21 @@ function PinNotice({ pin, code, onClose }: { pin: string; code: string | null; o
 }
 
 /** Give an account that already exists a role (or make a simple new login). */
-function AddDialog({ options, onClose, onDone }: { options: StaffOptions; onClose: () => void; onDone: () => void }) {
+function AddDialog({ options, person, onClose, onDone }: { options: StaffOptions; person?: FoundUser | null; onClose: () => void; onDone: () => void }) {
   const { toast } = useToast();
-  const [mode, setMode] = useState<"new" | "existing">("new");
+  const [mode, setMode] = useState<"new" | "existing">(person ? "existing" : "new");
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "trainer", shiftStart: "" });
   const [search, setSearch] = useState("");
-  const [found, setFound] = useState<FoundUser[]>([]);
-  const [chosen, setChosen] = useState<FoundUser | null>(null);
+  const [found, setFound] = useState<FoundUser[]>(person ? [person] : []);
+  const [chosen, setChosen] = useState<FoundUser | null>(person ?? null);
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<{ pin: string; code: string | null } | null>(null);
+  const departments = useLoad<Dept[]>("/api/fitdesk/departments");
+  const [departmentId, setDepartmentId] = useState("");
+  const join = async (userId: string) => {
+    try { await put(`/api/fitdesk/departments/${departmentId}/members/${userId}`, { isLead: form.role === "dept_lead" }); }
+    catch (err) { toast({ title: "Saved, but they were not added to the department", description: errorText(err), variant: "destructive" }); }
+  };
   const roles = options.roles.filter((r) => r !== "super_admin" && r !== "member").map((r) => [r, words(r)] as [string, string]);
 
   const look = async () => {
@@ -56,9 +62,11 @@ function AddDialog({ options, onClose, onDone }: { options: StaffOptions; onClos
       const shift = form.shiftStart ? { shiftStart: form.shiftStart } : {};
       if (mode === "new") {
         const out = await staffApi.create({ name: form.name, email: form.email, password: form.password, role: form.role, ...shift });
+        await join(out.userId);
         setIssued({ pin: out.pin, code: out.staffCode });
       } else if (chosen) {
-        const out = await staffApi.update(chosen.id, { role: form.role, pages: options.defaults[form.role] ?? [], ...shift });
+        const out = await staffApi.update(chosen.id, { role: form.role, ...shift });
+        await join(chosen.id);
         if (out.pin) setIssued({ pin: out.pin, code: out.staffCode });
         else onClose();
       }
@@ -101,19 +109,14 @@ function AddDialog({ options, onClose, onDone }: { options: StaffOptions; onClos
           </div>
         )}
         <Choice label="Role" value={form.role} onChange={(role) => setForm({ ...form, role })} options={roles} />
+        <Choice label="Department (decides which pages they can open)" value={departmentId} onChange={setDepartmentId}
+          options={[["", "Choose a department"], ...(departments.data ?? []).filter((d) => d.active).map((d) => [d.id, d.name] as [string, string])]} />
         <Text label="Shift starts (optional, 24-hour)" value={form.shiftStart} placeholder="08:00" onChange={(shiftStart) => setForm({ ...form, shiftStart })} />
-        <Button disabled={busy || (mode === "existing" && !chosen)} onClick={submit}>{busy ? "Saving…" : "Add"}</Button>
+        <Button disabled={busy || !departmentId || (mode === "existing" && !chosen)} onClick={submit}>{busy ? "Saving…" : "Add"}</Button>
       </DialogContent>
     </Dialog>
   );
 }
-
-const ROLE_NAMES: Record<string, string> = {
-  super_admin: "Super Admin", org_admin: "Organisation Admin", gym_admin: "Gym Manager", receptionist: "Receptionist", trainer: "Coach / Personal Trainer",
-  dept_lead: "Department Lead", dept_staff: "Department Staff", ordinary_staff: "Staff", finance_reviewer: "Finance Reviewer",
-  procurement_reviewer: "Procurement Reviewer", facilities_reviewer: "Facilities Reviewer", member: "Member",
-};
-const roleName = (r: string) => ROLE_NAMES[r] ?? words(r);
 
 /** Each permission the server knows, grouped and put into everyday words. */
 const GROUPS: [string, [string, string, string][]][] = [
@@ -200,9 +203,9 @@ function RegisterForm({ options, onCancel, onDone }: { options: StaffOptions; on
             {options.roles.filter((r) => r !== "super_admin" && r !== "member").map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
           </select>
         </label>
-        <label className="block text-xs font-bold">Department
+        <label className="block text-xs font-bold">Department * (decides their pages)
           <select className={field} value={f.departmentId} onChange={(e) => set("departmentId")(e.target.value)}>
-            <option value="">None</option>
+            <option value="">Choose a department</option>
             {(departments.data ?? []).filter((d) => d.active).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </label>
@@ -226,85 +229,133 @@ function RegisterForm({ options, onCancel, onDone }: { options: StaffOptions; on
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="flex justify-end gap-2">
         <button type="button" className={secondary} onClick={onCancel}>Cancel</button>
-        <button type="submit" className={primary} disabled={busy || f.name.trim().length < 2 || !f.email.trim() || f.password.length < 12}>{busy ? "Saving…" : coach ? "Register & Assign Coach" : "Register Staff"}</button>
+        <button type="submit" className={primary} disabled={busy || f.name.trim().length < 2 || !f.email.trim() || f.password.length < 12 || !f.departmentId}>{busy ? "Saving…" : coach ? "Register & Assign Coach" : "Register Staff"}</button>
       </div>
       {issued && <PinNotice pin={issued.pin} code={issued.code} onClose={() => setIssued(null)} />}
     </form>
   );
 }
 
-/** One person's role, the pages they can open, their shift and whether the account is on. */
+const PAGE_NAMES = new Map(GROUPS.flatMap(([, items]) => items.map(([key, title]) => [key, title] as [string, string])));
+
+/** The pages everyone in a department may open. */
+function DepartmentPages({ options }: { options: StaffOptions }) {
+  const { toast } = useToast();
+  const departments = useLoad<Dept[]>("/api/fitdesk/departments");
+  const [picked, setPicked] = useState("");
+  const [draft, setDraft] = useState<{ id: string; pages: string[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const list = (departments.data ?? []).filter((d) => d.active);
+  const dept = list.find((d) => d.id === picked) ?? list[0];
+  const pages = dept ? (draft?.id === dept.id ? draft.pages : dept.pages) : [];
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await put(`/api/fitdesk/departments/${dept.id}/pages`, { pages });
+      toast({ title: `Saved ${dept.name}` });
+      await departments.reload();
+      setDraft(null);
+    } catch (err) { toast({ title: errorText(err), variant: "destructive" }); } finally { setBusy(false); }
+  };
+
+  return (
+    <Loaded state={departments}>
+      {() => !dept ? <Empty title="No departments yet" /> : (
+        <div className={`${panel} space-y-4 p-6`}>
+          <p className="text-xs text-muted-foreground">Staff open only the pages ticked for their department, plus their own clock-in pass. Super admins open everything.</p>
+          <div className="flex flex-wrap gap-2">
+            {list.map((d) => (
+              <button key={d.id} type="button" aria-pressed={d.id === dept.id} onClick={() => setPicked(d.id)}
+                className={`rounded-xl border px-3 py-2 text-xs font-bold ${d.id === dept.id ? "border-[#82C326] bg-emerald-500/10" : "border-border"}`}>
+                {d.name} <span className="text-muted-foreground">({d.pages.length})</span>
+              </button>
+            ))}
+          </div>
+          {GROUPS.map(([group, items]) => (
+            <div key={group}>
+              <p className={`text-[11px] font-black uppercase ${accent}`}>{group}</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {items.filter(([key]) => key !== "roles.manage" && options.pages.includes(key)).map(([key, title, note]) => (
+                  <label key={key} className={`flex items-center justify-between gap-2 rounded-xl border p-3 ${pages.includes(key) ? "border-[#82C326]/60 bg-emerald-500/5" : "border-border"}`}>
+                    <span><span className="block text-xs font-bold">{title}</span><span className="text-[10px] text-muted-foreground">{note}</span></span>
+                    <input type="checkbox" className="h-4 w-4 accent-[#82C326]" checked={pages.includes(key)}
+                      onChange={(e) => setDraft({ id: dept.id, pages: e.target.checked ? [...pages, key] : pages.filter((x) => x !== key) })} />
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="flex justify-end border-t border-border pt-4">
+            <button type="button" className={primary} disabled={busy} onClick={save}>{busy ? "Saving…" : `Save pages for ${dept.name}`}</button>
+          </div>
+        </div>
+      )}
+    </Loaded>
+  );
+}
+
+/** One person's role, departments, shift and whether the account is on. */
 function AccessPanel({ row, options, canRoles, onSaved }: { row: StaffRow; options: StaffOptions; canRoles: boolean; onSaved: () => void }) {
   const { toast } = useToast();
+  const departments = useLoad<Dept[]>("/api/fitdesk/departments");
   const [role, setRole] = useState(row.role);
-  const [pages, setPages] = useState(row.pages);
   const [shift, setShift] = useState(row.shiftStart ?? "");
   const [active, setActive] = useState(row.active);
   const [busy, setBusy] = useState(false);
   const [pin, setPin] = useState<string | null>(null);
-  // A role always carries its own pages; only the extras can be added or taken away.
-  const fromRole = options.defaults[role] ?? [];
-  const has = (p: string) => fromRole.includes(p) || pages.includes(p);
-  const count = options.pages.filter(has).length;
 
   const save = async (resetPin = false) => {
     setBusy(true);
     try {
-      const out = await staffApi.update(row.userId, {
-        resetPin, ...(shift && { shiftStart: shift }),
-        ...(canRoles && { role, active, pages: [...new Set([...fromRole, ...pages])] }),
-      });
+      const out = await staffApi.update(row.userId, { resetPin, ...(shift && { shiftStart: shift }), ...(canRoles && { role, active }) });
       toast({ title: "Saved", ...(out.releasedClients && { description: `${out.releasedClients} member(s) no longer have a trainer. Assign them a new one under Coach / Trainers.` }) });
       if (out.pin) setPin(out.pin);
       onSaved();
     } catch (err) { toast({ title: errorText(err), variant: "destructive" }); } finally { setBusy(false); }
   };
 
+  const setMember = async (departmentId: string, join: boolean) => {
+    setBusy(true);
+    const path = `/api/fitdesk/departments/${departmentId}/members/${row.userId}`;
+    try {
+      await (join ? put(path, { isLead: role === "dept_lead" }) : remove(path));
+      onSaved();
+    } catch (err) { toast({ title: errorText(err), variant: "destructive" }); } finally { setBusy(false); }
+  };
+
   return (
     <div className={`${panel} space-y-5 p-6`}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-        <div>
-          <h4 className="font-black">{row.name}</h4>
-          <p className="text-xs text-muted-foreground">{row.email} • Staff code {row.staffCode ?? "–"}</p>
-        </div>
-        {canRoles && (
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={secondary} onClick={() => setPages(fromRole)}>Load Role Defaults</button>
-            <button type="button" className={secondary} onClick={() => setPages(options.pages.filter((p) => p !== "roles.manage" || role === "super_admin"))}>Assign All</button>
-            <button type="button" className={secondary} onClick={() => setPages([])}>Clear Extras</button>
-          </div>
-        )}
+      <div className="border-b border-border pb-4">
+        <h4 className="font-black">{row.name}</h4>
+        <p className="text-xs text-muted-foreground">{row.email} • Staff code {row.staffCode ?? "–"}</p>
       </div>
       <label className="block text-xs font-extrabold uppercase text-muted-foreground">Assigned Role
-        <select disabled={!canRoles} className={`${field} text-sm normal-case text-foreground`} value={role} onChange={(e) => { setRole(e.target.value); setPages(options.defaults[e.target.value] ?? []); }}>
+        <select disabled={!canRoles} className={`${field} text-sm normal-case text-foreground`} value={role} onChange={(e) => setRole(e.target.value)}>
           {options.roles.filter((r) => r !== "member").map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
         </select>
       </label>
       <div>
-        <p className="text-xs font-extrabold uppercase text-muted-foreground">Assigned Platform Pages ({count} / {options.pages.length} active)</p>
-        <p className="text-[11px] text-muted-foreground">Pages that come with the role stay on. Tick others to add them.</p>
-        {GROUPS.map(([group, items]) => (
-          <div key={group} className="mt-3">
-            <p className={`text-[11px] font-black uppercase ${accent}`}>{group}</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {items.filter(([key]) => options.pages.includes(key)).map(([key, title, note]) => (
-                <label key={key} className={`flex items-center justify-between gap-2 rounded-xl border p-3 ${has(key) ? "border-[#82C326]/60 bg-emerald-500/5" : "border-border"}`}>
-                  <span><span className="block text-xs font-bold">{title}</span><span className="text-[10px] text-muted-foreground">{note}</span></span>
-                  <input type="checkbox" className="h-4 w-4 accent-[#82C326]" checked={has(key)}
-                    disabled={!canRoles || fromRole.includes(key) || (key === "roles.manage" && role !== "super_admin")}
-                    onChange={(e) => setPages(e.target.checked ? [...pages, key] : pages.filter((p) => p !== key))} />
-                </label>
-              ))}
-            </div>
-          </div>
-        ))}
+        <p className="text-xs font-extrabold uppercase text-muted-foreground">Departments</p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {(departments.data ?? []).filter((d) => d.active).map((d) => (
+            <label key={d.id} className="flex items-center gap-2 rounded-xl border border-border p-3 text-xs font-bold">
+              <input type="checkbox" className="h-4 w-4 accent-[#82C326]" disabled={!canRoles || busy} checked={row.departments.some((x) => x.id === d.id)} onChange={(e) => setMember(d.id, e.target.checked)} />
+              {d.name}
+            </label>
+          ))}
+        </div>
+      </div>
+      <div>
+        <p className="text-xs font-extrabold uppercase text-muted-foreground">Pages they can open ({row.pages.length})</p>
+        <p className="mt-1 text-xs">{row.role === "super_admin" ? "Everything" : row.pages.map((x) => PAGE_NAMES.get(x) ?? x).join(", ") || "None. Add them to a department that has pages."}</p>
       </div>
       <div className="flex flex-wrap items-end gap-4 border-t border-border pt-4">
         <Field label="Shift starts" type="time" value={shift} onChange={setShift} />
         <label className="flex items-center gap-2 pb-2 text-xs font-bold"><input type="checkbox" disabled={!canRoles} checked={active} onChange={(e) => setActive(e.target.checked)} />Account active</label>
         <div className="ml-auto flex gap-2">
           <button className={secondary} disabled={busy} onClick={() => save(true)}><KeyRound className="h-3.5 w-3.5" />Save & reset PIN</button>
-          <button className={primary} disabled={busy} onClick={() => save(false)}>{busy ? "Saving…" : "Save access"}</button>
+          <button className={primary} disabled={busy} onClick={() => save(false)}>{busy ? "Saving…" : "Save"}</button>
         </div>
       </div>
       {pin && <PinNotice pin={pin} code={row.staffCode} onClose={() => setPin(null)} />}
@@ -320,8 +371,20 @@ function AccessTab() {
   const opts = useLoad<StaffOptions>("/api/fitdesk/staff/options");
   const [registering, setRegistering] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [asking, setAsking] = useState<FoundUser | null>(null);
+  const requests = useLoad<FoundUser[]>(canRoles ? "/api/fitdesk/staff/requests" : null);
   const [picked, setPicked] = useState("");
   const rows = staff.data ?? [];
+  const { toast } = useToast();
+  const link = `${window.location.origin}/fitdesk/register`;
+  const copy = () => navigator.clipboard.writeText(link).then(
+    () => toast({ title: "Link copied", description: "Share it with your staff." }),
+    () => toast({ title: "Copy this link", description: link }),
+  );
+  const decline = async (u: FoundUser) => {
+    if (!window.confirm(`Decline ${u.name} (${u.email})? Their sign-up is removed.`)) return;
+    try { await staffApi.decline(u.id); void requests.reload(); } catch (err) { toast({ title: errorText(err), variant: "destructive" }); }
+  };
   const row = rows.find((r) => r.userId === picked) ?? rows[0];
 
   return (
@@ -331,11 +394,12 @@ function AccessTab() {
           <span className="rounded-xl bg-[#086938] p-2.5 text-[#82C326]"><ShieldCheck className="h-5 w-5" /></span>
           <div>
             <h3 className="text-sm font-black">Super Admin Role &amp; Page Access Matrix</h3>
-            <p className="text-xs text-muted-foreground">Register coaches and staff, assign their roles, and choose which pages they control. Every change is logged.</p>
+            <p className="text-xs text-muted-foreground">Register coaches and staff, and assign their roles and departments. A department decides which pages its staff can open. Every change is logged.</p>
           </div>
         </div>
         {canRoles && (
           <div className="flex flex-wrap gap-2">
+            <button className={secondary} onClick={copy}>Copy staff sign-up link</button>
             <button className={secondary} onClick={() => setAdding(true)}>Add existing account</button>
             <button className={primary} onClick={() => setRegistering(!registering)}><UserPlus className="h-4 w-4" />{registering ? "Hide Registration Form" : "Register Coach / Staff"}</button>
           </div>
@@ -343,6 +407,21 @@ function AccessTab() {
       </div>
       {opts.error && <ErrorNote onRetry={opts.reload}>{opts.error}</ErrorNote>}
       {registering && opts.data && <RegisterForm options={opts.data} onCancel={() => setRegistering(false)} onDone={staff.reload} />}
+      {!!requests.data?.length && (
+        <div className={`${panel} space-y-2 border-amber-500/50 p-4`}>
+          <p className="text-xs font-black uppercase">Waiting for access ({requests.data.length})</p>
+          <p className="text-[11px] text-muted-foreground">These people signed up as staff and cannot sign in yet. Anyone with the link can do that, so confirm it is really them before approving.</p>
+          {requests.data.map((u) => (
+            <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span><strong>{u.name}</strong> · {u.email}</span>
+              <span className="flex gap-2">
+                <button type="button" className={secondary} onClick={() => decline(u)}>Decline</button>
+                <button type="button" className={primary} onClick={() => setAsking(u)}>Approve</button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       <Loaded state={staff}>
         {() => rows.length === 0 ? <Empty title="Nobody has a FitDesk role yet." /> : (
           <div className="grid items-start gap-6 lg:grid-cols-12">
@@ -357,18 +436,20 @@ function AccessTab() {
                   </span>
                   <span className="shrink-0 text-right">
                     <span className={`block text-[10px] font-black uppercase ${accent}`}>{roleName(r.role)}</span>
-                    <span className="text-[10px] text-muted-foreground">{r.active ? r.role === "super_admin" ? "All Pages" : `${new Set([...(opts.data?.defaults[r.role] ?? []), ...r.pages]).size} pages` : "Switched off"}</span>
+                    <span className="text-[10px] text-muted-foreground">{r.active ? r.role === "super_admin" ? "All Pages" : `${r.pages.length} pages` : "Switched off"}</span>
                   </span>
                 </button>
               ))}
             </div>
             <div className="lg:col-span-7">
-              {row && opts.data && <AccessPanel key={`${row.userId}|${row.role}|${row.pages.join()}|${row.active}|${row.shiftStart}`} row={row} options={opts.data} canRoles={canRoles} onSaved={staff.reload} />}
+              {row && opts.data && <AccessPanel key={`${row.userId}|${row.role}|${row.active}|${row.shiftStart}`} row={row} options={opts.data} canRoles={canRoles} onSaved={staff.reload} />}
             </div>
           </div>
         )}
       </Loaded>
-      {adding && opts.data && <AddDialog options={opts.data} onClose={() => setAdding(false)} onDone={staff.reload} />}
+      {(adding || asking) && opts.data && (
+        <AddDialog options={opts.data} person={asking} onClose={() => { setAdding(false); setAsking(null); }} onDone={() => { void staff.reload(); void requests.reload(); }} />
+      )}
     </div>
   );
 }
@@ -384,15 +465,18 @@ function AuditTab({ onCount }: { onCount: (n: number) => void }) {
   );
 }
 
-type Tab = "access" | "circulars" | "organisation" | "policy" | "audit";
+type Tab = "access" | "departments" | "circulars" | "organisation" | "policy" | "audit";
 
 const StaffAccess = () => {
   const { isAdmin } = useAuth();
+  const canRoles = useStaffAccess().pages.includes("roles.manage") || isAdmin;
+  const options = useLoad<StaffOptions>(canRoles ? "/api/fitdesk/staff/options" : null);
   const [tab, setTab] = useState<Tab>("access");
   const [entries, setEntries] = useState<number | null>(null);
   const circulars = useLoad<Announcement[]>("/api/fitdesk/announcements");
   const tabs: [Tab, React.ReactNode][] = [
     ["access", <><Users className="h-3.5 w-3.5" />Register Staff/Coach &amp; Access Control</>],
+    ...(canRoles ? [["departments", "Department Pages"] as [Tab, string]] : []),
     ["circulars", <><Megaphone className="h-3.5 w-3.5" />Official Circulars ({circulars.data?.length ?? 0})</>],
     ["organisation", "Organization & Locations"],
     ["policy", "Clinical Boundary & Policies"],
@@ -410,6 +494,7 @@ const StaffAccess = () => {
         ))}
       </div>
       {tab === "access" && <AccessTab />}
+      {tab === "departments" && options.data && <DepartmentPages options={options.data} />}
       {tab === "circulars" && <Circulars />}
       {tab === "organisation" && <Organisation show="details" />}
       {tab === "policy" && <Organisation show="policy" />}

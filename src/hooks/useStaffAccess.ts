@@ -17,10 +17,12 @@ export const ROUTE_PAGES: Record<string, string[]> = {
   "/admin/attendance": ["attendance.view", "attendance.manage"],
   "/admin/approvals": ["requests.approve", "expenses.review", "reports.view"],
   "/admin/announcements": ["requests.create", "announcements.publish"],
-  "/admin/my-pass": ["requests.create"],
+  "/admin/my-pass": [],
 };
 
 export const canOpen = (path: string, pages: string[]) => {
+  // Every staff member needs their own pass to clock in, whatever their department.
+  if (path === "/admin/my-pass") return true;
   // A screen inside another (a member's page) follows its parent.
   const key = Object.keys(ROUTE_PAGES).find((k) => path === k || path.startsWith(`${k}/`));
   const need = key ? ROUTE_PAGES[key] : undefined;

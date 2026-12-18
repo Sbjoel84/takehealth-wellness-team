@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import { execSync, spawn, type ChildProcess } from "node:child_process";
 import { after, before, describe, it } from "node:test";
 
+const { DEFAULT_PAGES } = await import("../src/fitdesk/permissions.js");
+
 const DB = process.env.TEST_DATABASE_URL ?? "";
 if (!new URL(DB || "x://x/none").pathname.includes("test")) {
   throw new Error('Set TEST_DATABASE_URL to a database with "test" in its name. It will be erased.');
@@ -41,9 +43,21 @@ async function signIn(email: string): Promise<string> {
 }
 
 let boss: Person;
-async function hire(name: string, role: string): Promise<Person> {
+const accessDepts = new Map<string, string>();
+/** Pages come from departments, so each role gets one holding its usual pages. Named to sort last. */
+async function givePagesOf(userId: string, role: keyof typeof DEFAULT_PAGES) {
+  let id = accessDepts.get(role);
+  if (!id) {
+    id = (await call(boss, "POST", "/api/fitdesk/departments", { name: `Zz ${role}` })).id as string;
+    accessDepts.set(role, id);
+    await call(boss, "PUT", `/api/fitdesk/departments/${id}/pages`, { pages: DEFAULT_PAGES[role].filter((x) => x !== "roles.manage") });
+  }
+  await call(boss, "PUT", `/api/fitdesk/departments/${id}/members/${userId}`, {});
+}
+async function hire(name: string, role: keyof typeof DEFAULT_PAGES): Promise<Person> {
   const email = `${name.toLowerCase()}@example.test`;
   const made = await call(boss, "POST", "/api/fitdesk/staff/accounts", { name, email, password: PASSWORD, role });
+  await givePagesOf(made.userId, role);
   return { id: made.userId, token: await signIn(email) };
 }
 const inbox = async (who: Person, scope: string): Promise<string[]> => (await call(who, "GET", `/api/fitdesk/requests?scope=${scope}`)).data.map((r: Json) => r.title);
@@ -197,5 +211,61 @@ describe("an equipment request from draft to complete", () => {
     assert.deepEqual(await inbox(buyer, "inbox"), ["New bench"], "still waiting for the decision");
     await move(clerk, "APPROVED", 403);
     for (const to of ["APPROVED", "IN_PROGRESS", "FULFILLED", "COMPLETED"]) await move(buyer, to);
+  });
+});
+
+describe("staff who sign up from the shared link", () => {
+  const trySignIn = (email: string) => fetch(`${BASE}/api/auth/sign-in/email`, { method: "POST", headers: { "Content-Type": "application/json", Origin: ORIGIN }, body: JSON.stringify({ email, password: PASSWORD }) });
+  const register = (email: string, expect = 201) => call({ id: "", token: "" }, "POST", "/api/fitdesk/staff/register", { name: "New Person", email, password: PASSWORD }, expect);
+  const waiting = async () => (await call(boss, "GET", "/api/fitdesk/staff/requests")) as { id: string; email: string }[];
+
+  it("cannot sign in until an administrator approves them", async () => {
+    await register("joiner@example.test");
+    const before = await trySignIn("joiner@example.test");
+    assert.equal(before.status, 403);
+    assert.equal(before.headers.get("set-auth-token"), null);
+    assert.match((await before.json()).message, /waiting for an administrator/);
+
+    const [asked] = await waiting();
+    assert.equal(asked.email, "joiner@example.test");
+    await call(boss, "PUT", `/api/fitdesk/staff/${asked.id}`, { role: "trainer" });
+    assert.deepEqual(await waiting(), []);
+    const me = await call({ id: asked.id, token: await signIn("joiner@example.test") }, "GET", "/api/fitdesk/me");
+    assert.equal(me.role, "trainer");
+    assert.deepEqual(me.pages, [], "a role alone opens nothing");
+    await call(boss, "DELETE", `/api/fitdesk/staff/requests/${asked.id}`, undefined, 404);
+  });
+
+  it("are removed when declined, and only an administrator may decide", async () => {
+    await register("stranger@example.test");
+    await register("stranger@example.test", 409);
+    const [asked] = await waiting();
+    const other = await hire("Reception", "receptionist");
+    await call(other, "DELETE", `/api/fitdesk/staff/requests/${asked.id}`, undefined, 403);
+    await call(boss, "DELETE", `/api/fitdesk/staff/requests/${asked.id}`);
+    assert.deepEqual(await waiting(), []);
+    assert.equal((await trySignIn("stranger@example.test")).status, 401);
+  });
+});
+
+describe("pages come from the department", () => {
+  it("opens exactly the department's pages, and only a super admin can change who gets them", async () => {
+    const person = await hire("Solo", "ordinary_staff");
+    const manager = await hire("Manager", "gym_admin");
+    const dept = (await call(boss, "POST", "/api/fitdesk/departments", { name: "Zz only stock" })).id;
+    await call(manager, "PUT", `/api/fitdesk/departments/${dept}/pages`, { pages: ["inventory.view"] }, 403);
+    await call(boss, "PUT", `/api/fitdesk/departments/${dept}/pages`, { pages: ["roles.manage"] }, 400);
+    await call(boss, "PUT", `/api/fitdesk/departments/${dept}/pages`, { pages: ["inventory.view"] });
+    await call(manager, "PUT", `/api/fitdesk/departments/${dept}/members/${manager.id}`, {}, 403);
+
+    await call(boss, "DELETE", `/api/fitdesk/departments/${accessDepts.get("ordinary_staff")}/members/${person.id}`);
+    await call(boss, "PUT", `/api/fitdesk/departments/${dept}/members/${person.id}`, {});
+    assert.deepEqual((await call(person, "GET", "/api/fitdesk/me")).pages, ["inventory.view"]);
+    await call(person, "GET", "/api/fitdesk/inventory");
+    await call(person, "POST", "/api/fitdesk/departments", { name: "Not mine to add" }, 403);
+
+    await call(boss, "DELETE", `/api/fitdesk/departments/${dept}/members/${person.id}`);
+    assert.deepEqual((await call(person, "GET", "/api/fitdesk/me")).pages, []);
+    await call(person, "GET", "/api/fitdesk/inventory", undefined, 403);
   });
 });

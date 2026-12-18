@@ -1,6 +1,7 @@
 import { BusyHours } from "@/components/fitdesk/BusyHours";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { FitdeskHome } from "@/components/fitdesk/FitdeskHome";
+import { StaffList } from "@/components/fitdesk/StaffList";
 import { Empty, Loaded, Rows } from "@/components/ecosystem/common";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLoad } from "@/hooks/useLoad";
@@ -28,6 +29,7 @@ const FitdeskOverview = () => {
             <FitdeskHome d={d} onChanged={state.reload} />
             <p className="text-sm text-muted-foreground">Last month {naira(d.revenue.lastMonthKobo)}. {d.growth.newMembersThisMonth} new membership(s) and {d.growth.periodsStartedThisMonth} membership period(s) started this month. {d.growth.activeSharePercent ?? "–"}% of current and lapsed members are active.</p>
             <BusyHours />
+            <StaffList />
 
             <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
               <Card>

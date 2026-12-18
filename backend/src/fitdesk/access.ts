@@ -3,11 +3,13 @@ import { HttpError, type Actor } from "../lib/http.js";
 import { can, resolveAccess, type Access, type Page } from "./permissions.js";
 
 export async function accessOf(user: Actor) {
-  const [assignment, patient] = await Promise.all([
+  const [assignment, patient, departments] = await Promise.all([
     prisma.fitdeskAssignment.findUnique({ where: { userId: user.id } }),
     prisma.patient.findUnique({ where: { userId: user.id }, select: { id: true } }),
+    prisma.departmentMember.findMany({ where: { userId: user.id, department: { active: true } }, select: { department: { select: { pages: true } } } }),
   ]);
-  return { assignment, patientId: patient?.id ?? null, access: resolveAccess({ role: user.role, assignment, isMember: !!patient }) };
+  const departmentPages = departments.flatMap((d) => d.department.pages);
+  return { assignment, patientId: patient?.id ?? null, access: resolveAccess({ role: user.role, assignment, departmentPages, isMember: !!patient }) };
 }
 
 /** The backend decides. Hiding a menu item in the browser is not access control. */

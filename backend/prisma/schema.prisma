@@ -1433,6 +1433,7 @@ model Department {
 
   description       String?
   monthlyBudgetKobo Int?
+  pages             String[] @default([]) // the screens everyone in this department may open
   @@map("department")
 }
 
