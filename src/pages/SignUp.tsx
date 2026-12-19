@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/services/api";
 import { staffApi } from "@/services/fitdesk";
+import { PasswordInput } from "@/components/ui/password-input";
 
 const choice = "flex w-full items-start gap-4 rounded-xl border bg-card p-5 text-left transition-colors hover:border-primary";
 
@@ -54,7 +55,7 @@ function StaffForm({ onBack }: { onBack?: () => void }) {
   const field = (key: keyof typeof form, label: string, type: string, autoComplete: string, minLength?: number) => (
     <div className="space-y-2">
       <Label htmlFor={key}>{label}</Label>
-      <Input id={key} type={type} autoComplete={autoComplete} minLength={minLength} required value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+      {type === "password" ? <PasswordInput id={key} autoComplete={autoComplete} minLength={minLength} required value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} /> : <Input type={type} id={key} autoComplete={autoComplete} minLength={minLength} required value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />}
     </div>
   );
 

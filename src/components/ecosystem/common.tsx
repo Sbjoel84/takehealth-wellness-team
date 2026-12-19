@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { words, type Meta } from "@/services/ecosystem";
+import { PasswordInput } from "@/components/ui/password-input";
 
 const GOOD = "bg-green-100 text-green-800 hover:bg-green-100";
 const WAIT = "bg-yellow-100 text-yellow-800 hover:bg-yellow-100";
@@ -128,7 +129,7 @@ export function Text({
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      {long ? <Textarea rows={4} {...shared} disabled={rest.disabled} placeholder={rest.placeholder} /> : <Input {...shared} {...rest} />}
+      {long ? <Textarea rows={4} {...shared} disabled={rest.disabled} placeholder={rest.placeholder} /> : rest.type === "password" ? <PasswordInput {...shared} {...rest} /> : <Input {...shared} {...rest} />}
       {hint && (
         <p id={`${id}-hint`} className="text-xs text-muted-foreground">
           {hint}

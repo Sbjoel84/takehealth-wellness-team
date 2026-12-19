@@ -12,6 +12,7 @@ import { Separator } from "@/components/ui/separator";
 import { authService } from "@/services/authService";
 import { ApiError } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
+import { PasswordInput } from "@/components/ui/password-input";
 
 const NOTIF_KEY = "takehealth_notification_prefs";
 const PREF_KEY = "takehealth_display_prefs";
@@ -277,18 +278,16 @@ export default function Settings() {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="newPassword">New Password</Label>
-                    <Input
+                    <PasswordInput
                       id="newPassword"
-                      type="password"
                       value={passwords.newPassword}
                       onChange={(e) => setPasswords({ ...passwords, newPassword: e.target.value })}
                     />
                   </div>
                   <div className="space-y-2 md:col-span-2">
                     <Label htmlFor="confirmPassword">Confirm New Password</Label>
-                    <Input
+                    <PasswordInput
                       id="confirmPassword"
-                      type="password"
                       value={passwords.confirmPassword}
                       onChange={(e) => setPasswords({ ...passwords, confirmPassword: e.target.value })}
                     />

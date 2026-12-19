@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { ApiError } from "@/services/api";
 import { authService } from "@/services/authService";
+import { PasswordInput } from "@/components/ui/password-input";
 
 /** Lets a client replace the password our team gave them. */
 export function ChangePassword() {
@@ -46,11 +47,11 @@ export function ChangePassword() {
         <form onSubmit={submit} className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]">
           <div className="space-y-2">
             <Label htmlFor="current-password">Current password</Label>
-            <Input id="current-password" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
+            <PasswordInput id="current-password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="next-password">New password (8 or more characters)</Label>
-            <Input id="next-password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} value={next} onChange={(e) => setNext(e.target.value)} />
+            <PasswordInput id="next-password" autoComplete="new-password" required minLength={8} maxLength={128} value={next} onChange={(e) => setNext(e.target.value)} />
           </div>
           <Button type="submit" disabled={busy}>
             {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

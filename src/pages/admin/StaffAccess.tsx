@@ -15,6 +15,7 @@ import { roleName, staffApi, type FoundUser, type StaffOptions, type StaffRow } 
 import type { Announcement } from "@/services/gym";
 import type { Dept } from "@/services/operations";
 import { Circulars } from "./Announcements";
+import { PasswordInput } from "@/components/ui/password-input";
 
 /** A PIN is shown once and never stored in readable form, so the screen says so. */
 function PinNotice({ pin, code, onClose }: { pin: string; code: string | null; onClose: () => void }) {
@@ -150,7 +151,9 @@ const Field = ({ label, value, onChange, type = "text", placeholder, wide = "", 
   <label className={`block text-xs font-bold ${wide}`}>{label}
     {long
       ? <textarea rows={2} className={field} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
-      : <input type={type} className={field} value={value} placeholder={placeholder} autoComplete={type === "password" ? "new-password" : "off"} onChange={(e) => onChange(e.target.value)} />}
+      : type === "password"
+        ? <PasswordInput className={`${field} h-auto`} value={value} placeholder={placeholder} autoComplete="new-password" onChange={(e) => onChange(e.target.value)} />
+        : <input type={type} className={field} value={value} placeholder={placeholder} autoComplete="off" onChange={(e) => onChange(e.target.value)} />}
   </label>
 );
 

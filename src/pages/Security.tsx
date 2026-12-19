@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/services/api";
 import { authService } from "@/services/authService";
 import { errorText } from "@/services/ecosystem";
+import { PasswordInput } from "@/components/ui/password-input";
 
 interface Setup { totpURI: string; backupCodes: string[]; image: string }
 
@@ -77,7 +78,7 @@ export default function Security() {
   const passwordField = (
     <div className="space-y-2">
       <Label htmlFor="password">Your password</Label>
-      <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <PasswordInput id="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
     </div>
   );
 
